@@ -125,4 +125,4 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
-Mapa: © colaboradores do OpenStreetMap (ODbL), © CARTO.
+Mapa: © colaboradores do OpenStreetMap (ODbL), via OpenFreeMap e esquema OpenMapTiles (CC-BY 4.0).
