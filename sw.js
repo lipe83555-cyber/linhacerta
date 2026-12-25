@@ -1,0 +1,69 @@
+/* Linha Certa — service worker do site inteiro. Faz duas coisas:
+   1) o app (/app) abre rápido e também sem internet: os arquivos dele e as ruas já vistas ficam no aparelho;
+   2) a página de uma viagem consegue mostrar a notificação de chegada.
+   Quem só abre o link de uma viagem não baixa o app: ele só é guardado quando a página do app pede. */
+'use strict';
+const APP = 'linha-certa-app-93f2a0d334', MAPA = 'linha-certa-mapa-879063368f';
+const FILES = [
+ "/app/estilo.e1ce65e76d.css",
+ "/app/rede.b4aa6f652b.js",
+ "/app/lugares.e177b6e684.js",
+ "/app/app.42d595a442.js",
+ "/app/overpass-400.f835f9c7e1.woff2",
+ "/app/overpass-600.34c3c4df94.woff2",
+ "/app/overpass-700.6a855eb539.woff2",
+ "/app/overpass-800.8f91d294b3.woff2",
+ "/app/icone-192.png",
+ "/app/icone-aba.png",
+ "/manifest.webmanifest"
+];
+const mine = k => k.startsWith('linha-certa-');
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  // versão nova: aproveita o que não mudou (o nome do arquivo leva a soma do conteúdo) e apaga o resto
+  const olds = (await caches.keys()).filter(k => mine(k) && k !== APP && k !== MAPA);
+  if (olds.length) {
+    const c = await caches.open(APP);
+    for (const k of olds) { const o = await caches.open(k); for (const f of FILES) if (!(await c.match(f))) { const r = await o.match(f); if (r) await c.put(f, r); } }
+    await Promise.all(olds.map(k => caches.delete(k)));
+  }
+  await self.clients.claim();
+})()));
+
+// a página do app pede para guardar os arquivos, depois que já abriu
+self.addEventListener('message', e => {
+  if (e.data !== 'guardar') return;
+  e.waitUntil((async () => {
+    const c = await caches.open(APP);
+    for (const f of FILES) if (!(await c.match(f))) { const r = await fetch(f); if (r.ok) await c.put(f, r); }
+    if (!(await c.match('/app'))) { const r = await fetch('/app', { cache: 'no-cache' }); if (r.ok) await c.put('/app', r); }
+  })().catch(() => { /* sem internet ou sem espaço: tenta na próxima vez */ }));
+});
+
+// a página do app vem da internet; se ela falhar ou demorar, vale a cópia guardada
+function home(e) {
+  const c = caches.open(APP), old = c.then(x => x.match('/app')), net = fetch(e.request).then(r => ({ r, copy: r.clone() }));
+  e.waitUntil(Promise.all([c, old, net]).then(([x, o, n]) => o && n.r.ok ? x.put('/app', n.copy) : null).catch(() => { /* sem internet */ }));
+  return old.then(o => !o ? net.then(n => n.r) : Promise.race([net.then(n => n.r.ok ? n.r : o, () => o), new Promise(ok => setTimeout(() => ok(o), 3000))]));
+}
+async function keep(e, name) {
+  const c = await caches.open(name), hit = await c.match(e.request, { ignoreVary: true });
+  if (hit) return hit;
+  const r = await fetch(e.request);
+  if (r.ok) e.waitUntil(c.put(e.request, r.clone()).catch(() => { /* sem espaço */ }));
+  return r;
+}
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;
+  if (e.request.mode === 'navigate') { if (u.pathname === '/app') e.respondWith(home(e)); return; }
+  if (u.pathname.startsWith('/app/')) e.respondWith(keep(e, APP)); else if (u.pathname.startsWith('/mapa/')) e.respondWith(keep(e, MAPA));
+});
+
+// toque na notificação de chegada: volta para a página da viagem
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.location.href).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(w => { const c = w.find(x => x.url === url); return c ? c.focus() : self.clients.openWindow(url); }));
+});
