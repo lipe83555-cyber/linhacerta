@@ -82,7 +82,7 @@ const H = window.LCH, $ = (s, r) => (r || document).querySelector(s), $$ = (s, r
 const PLAIN = { á: 'a', à: 'a', â: 'a', ã: 'a', ä: 'a', é: 'e', ê: 'e', è: 'e', í: 'i', î: 'i', ó: 'o', ô: 'o', õ: 'o', ö: 'o', ú: 'u', ü: 'u', ç: 'c', ñ: 'n' };
 const nrm = s => String(s || '').toLowerCase().replace(/[áàâãäéêèíîóôõöúüçñ]/g, c => PLAIN[c]).replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2').trim();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const FILES = ["rede.b4aa6f652b.js", "app.42d595a442.js", "estilo.e1ce65e76d.css", "lugares.e177b6e684.js"]; // arquivos do app para adiantar: tools/build_site.py põe os nomes
+const FILES = ["rede.b4aa6f652b.js", "app.a432e73dcb.js", "estilo.e1ce65e76d.css", "lugares.e177b6e684.js"]; // arquivos do app para adiantar: tools/build_site.py põe os nomes
 document.documentElement.classList.add('js');
 // link de viagem no formato antigo (até o app 1.4) aponta para a raiz do site
 if (/^#lc[a-z2-7]{24}\./.test(location.hash)) location.replace('/viagem' + location.hash);
