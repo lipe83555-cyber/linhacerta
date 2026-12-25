@@ -3,12 +3,12 @@
    2) a página de uma viagem consegue mostrar a notificação de chegada.
    Quem só abre o link de uma viagem não baixa o app: ele só é guardado quando a página do app pede. */
 'use strict';
-const APP = 'linha-certa-app-93f2a0d334', MAPA = 'linha-certa-mapa-879063368f';
+const APP = 'linha-certa-app-582055a8bb', MAPA = 'linha-certa-mapa-879063368f';
 const FILES = [
  "/app/estilo.e1ce65e76d.css",
  "/app/rede.b4aa6f652b.js",
  "/app/lugares.e177b6e684.js",
- "/app/app.42d595a442.js",
+ "/app/app.9f9f2ac426.js",
  "/app/overpass-400.f835f9c7e1.woff2",
  "/app/overpass-600.34c3c4df94.woff2",
  "/app/overpass-700.6a855eb539.woff2",
