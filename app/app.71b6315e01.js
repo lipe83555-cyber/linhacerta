@@ -979,9 +979,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LCN; else 
    Junta as posições do celular, os passos que o sensor de movimento sente e o caminho da viagem. Não toca na tela nem na internet:
    o app.js conta o que chega e mostra o que mudou. test/etapa.test.js faz viagens simuladas, com GPS ruim, sinal que some e
    sensor que erra.
-   O que não dá para saber: com o ônibus parado no terminal, quem já sentou nele e quem está em pé na plataforma têm a mesma
-   posição. A pessoa pode dizer no botão; se não disser, a dúvida acaba quando o ônibus anda. Altura e vibração do motor também não
-   separam os dois (README.md, "Dentro ou fora do ônibus"): por isso, perto da hora de sair, as telas não afirmam que ela está fora. */
+   O que não se sabe aqui: com o ônibus parado no terminal, quem já sentou nele e quem está em pé na plataforma têm quase a mesma
+   posição. A pessoa pode dizer no botão; no app do celular, sinal.js e lugar.js dão um palpite, que não muda a etapa; e a dúvida
+   acaba quando o ônibus anda. Por isso, perto da hora de sair, as telas não afirmam que ela está fora. */
 (function (root) {
 'use strict';
 const NODE = typeof require === 'function' && typeof module !== 'undefined';
@@ -1297,7 +1297,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LCE; else 
    x, a mensagem da viagem (app.js, snapShare):
      st: walk, wait, ride ou off · i: parte de agora · L: partes, ['w', até onde] ou ['b', linha, cor, letreiro, onde entra, onde desce, outras linhas]
      H: o que aconteceu, [código, segundos, linha, lugar, 1 se só dá para dizer que saiu nele] · P: hora de entrar e de sair de cada parte, a partir da de agora, em minutos
-     B: a previsão do ônibus que ela espera, [minutos, ao vivo ou pela tabela] · q: situação, [saindo, parado, fora, passou, longe ou saida, desde quando] · left: paradas até descer · eta */
+     velho: o celular parou de mandar (só na página do link): em vez de "agora", a hora da última notícia
+     B: a previsão do ônibus que ela espera, [minutos, ao vivo ou pela tabela] · q: situação, [saindo, parado, fora, passou, longe, saida ou dentro, desde quando] · left: paradas até descer · eta */
 (function (root) {
 'use strict';
 const G = typeof require === 'function' && typeof module !== 'undefined' ? require('./geo.js') : root.LCG;
@@ -1321,7 +1322,7 @@ function agora(x) {
   const L = lista(x.L), g = L[x.i] || [], nx = L.slice(x.i + 1).find(z => z[0] === 'b'), q = Array.isArray(x.q) ? x.q : [], n = g[1], c = cor(g[2]);
   if (x.st === 'walk') return nx ? { ic: 'walk', b: `Andando até o ponto do ${ou(nx)}`, s: junta(onde(g[1]), previsto(x, 'O ônibus passa')) } : { ic: 'walk', b: 'Andando até o destino', s: g[1] || '' };
   if (g[0] !== 'b') return { ic: 'bus', b: 'A caminho', s: '' };
-  if (x.st === 'wait') return q[0] === 'longe' ? { ic: 'walk', b: `Longe do ponto do ${ou(g)}`, s: onde(g[4]) } : q[0] === 'saida' ? { n, c, b: `${/^Terminal/.test(g[4]) ? 'No terminal' : 'No ponto'}, esperando o ${ou(g)} sair`, s: junta(onde(g[4]), previsto(x, 'Sai')) } : { n, c, b: `Fora do ônibus, esperando o ${ou(g)}`, s: junta(onde(g[4]), previsto(x, 'Passa')) };
+  if (x.st === 'wait') return q[0] === 'dentro' ? { n, c, b: `Parece que entrou no ${ou(g)}`, s: junta('O ônibus ainda não saiu', previsto(x, 'Sai')) } : q[0] === 'longe' ? { ic: 'walk', b: `Longe do ponto do ${ou(g)}`, s: onde(g[4]) } : q[0] === 'saida' ? { n, c, b: `${/^Terminal/.test(g[4]) ? 'No terminal' : 'No ponto'}, esperando o ${ou(g)} sair`, s: junta(onde(g[4]), previsto(x, 'Sai')) } : { n, c, b: `Fora do ônibus, esperando o ${ou(g)}`, s: junta(onde(g[4]), previsto(x, 'Passa')) };
   if (x.st === 'off' && q[0] === 'passou') return { n, c, b: `Dentro do ${n}, passou do ponto`, s: 'Desce no próximo' };
   if (x.st === 'off') return { n, c, b: 'Chegou ' + G.inAt(aqui(g[5])), s: `Descendo do ${n}` };
   const falta = !g[5] ? '' : !num(x.left) ? 'Desce ' + G.inAt(aqui(g[5])) : x.left <= 1 ? 'Desce no próximo ponto, ' + aqui(g[5]) : `Faltam ${x.left} pontos para descer ${G.inAt(aqui(g[5]))}`;
@@ -1340,11 +1341,11 @@ function fato(h) {
 const feitos = x => lista(x.H).map(h => { const f = fato(h); return f && num(h[1]) ? Object.assign({ k: 'foi', t: h[1] * 1000 }, f) : null; }).filter(Boolean);
 function passos(x) {
   const L = lista(x.L), P = Array.isArray(x.P) ? x.P : [], R = feitos(x), fim = L.length - 1, dest = x.to && x.to[0] ? String(x.to[0]) : '';
-  R.push(Object.assign({ k: 'agora' }, agora(x)));
+  R.push(Object.assign({ k: 'agora', t: x.velho ? x.t : 0 }, agora(x)));
   for (let j = Math.max(0, x.i | 0); j <= fim; j++) {
     const g = L[j], p = (Array.isArray(P[j - x.i]) && P[j - x.i]) || [], cur = j === x.i, a = num(p[0]) ? p[0] * 6e4 : null, b = num(p[1]) ? p[1] * 6e4 : null;
     if (g[0] === 'b') {
-      if (!(cur && (x.st === 'ride' || x.st === 'off'))) R.push({ k: 'vai', t: a, b: `Entra no ${ou(g)}`, s: cur && x.st === 'wait' ? '' : onde(g[4]), c: cor(g[2]) });
+      if (!(cur && (x.st === 'ride' || x.st === 'off' || (x.st === 'wait' && x.q && x.q[0] === 'dentro')))) R.push({ k: 'vai', t: a, b: `Entra no ${ou(g)}`, s: cur && x.st === 'wait' ? '' : onde(g[4]), c: cor(g[2]) });
       // o destino é o próprio lugar de descer: uma linha só
       const u = L[fim], so = j === fim - 1 && u[0] === 'w' && dest && aqui(g[5]) === dest;
       if (g[5] && !so && !(cur && x.st === 'off')) R.push({ k: 'vai', t: j === fim && x.eta ? x.eta : b, b: (j === fim ? 'Chega ' : 'Desce ') + G.inAt(aqui(g[5])), s: '', c: cor(g[2]) });
@@ -1352,7 +1353,7 @@ function passos(x) {
   }
   return R;
 }
-const li = r => `<li class="${r.k}${r.al ? ' al' : ''}"${r.c ? ` style="--c:${cor(r.c)}"` : ''}><span class="h">${r.k === 'agora' ? 'agora' : r.t ? hm(r.t) : ''}</span><i></i><span class="q"><b>${esc(r.b)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ''}</span></li>`;
+const li = r => `<li class="${r.k}${r.al ? ' al' : ''}"${r.c ? ` style="--c:${cor(r.c)}"` : ''}><span class="h">${r.t ? hm(r.t) : r.k === 'agora' ? 'agora' : ''}</span><i></i><span class="q"><b>${esc(r.b)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ''}</span></li>`;
 const html = R => `<ol class="pp">${R.map(li).join('')}</ol>`;
 
 const LCD = { agora, fato, feitos, passos, html, hm, mn, onde, aqui };
@@ -1368,8 +1369,9 @@ const TH = {
   dark: { land: '#1b1f25', g: '#1c3127', v: '#1e2a24', w: '#12323f', e: '#25262a', h: '#33262a', c: '#23272d', minor: '#323943', minorC: '#1b1f25', main: '#414a56', mainC: '#1b1f25', hi: '#6a5a34', hiC: '#1b1f25', path: '#3a4048', rail: '#3b4148', tx: '#a7afb9', hood: '#98a1ac', city: '#e7eaee', halo: 'rgba(22,25,30,.9)', park: '#7cb98a', hosp: '#e08d8f', poi: '#8b939d', wt: '#6fb0cc' }
 };
 // largura da rua em px por classe e zoom (interpolada)
-const W = { 1: [[9, 1.2], [11, 2.4], [13, 4], [15, 8], [17, 17], [19, 34]], 2: [[9, .8], [11, 1.7], [13, 3.4], [15, 7.5], [17, 16], [19, 32]], 3: [[10, .6], [12, 1.8], [13, 2.8], [15, 6.8], [17, 14.5], [19, 30]], 4: [[11, .5], [12, 1.1], [13, 2], [15, 5.6], [17, 13], [19, 28]], 5: [[13, .9], [14, 1.8], [15, 4], [16, 7], [17, 11.5], [19, 26]], 6: [[14, .7], [15, 1.6], [17, 5.5], [19, 14]], 7: [[15, .9], [17, 1.8], [19, 3]], 8: [[12, .7], [16, 1.6], [19, 3]], 9: [[11, .7], [14, 1.4], [17, 3.4], [19, 6]] };
-function wid(c, z) { const a = W[c]; if (z <= a[0][0]) return z < a[0][0] - .01 ? 0 : a[0][1]; for (let i = 1; i < a.length; i++) if (z <= a[i][0]) { const [z0, w0] = a[i - 1], [z1, w1] = a[i]; return w0 * Math.pow(w1 / w0, (z - z0) / (z1 - z0)); } return a[a.length - 1][1]; }
+const W = { 1: [[8, .9], [9, 1.2], [11, 2.4], [13, 4], [15, 8], [17, 17], [19, 34]], 2: [[8, .5], [9, .8], [11, 1.7], [13, 3.4], [15, 7.5], [17, 16], [19, 32]], 3: [[10, .6], [12, 1.8], [13, 2.8], [15, 6.8], [17, 14.5], [19, 30]], 4: [[11, .5], [12, 1.1], [13, 2], [15, 5.6], [17, 13], [19, 28]], 5: [[13, .9], [14, 1.8], [15, 4], [16, 7], [17, 11.5], [19, 26]], 6: [[14, .7], [15, 1.6], [17, 5.5], [19, 14]], 7: [[15, .9], [17, 1.8], [19, 3]], 8: [[12, .7], [16, 1.6], [19, 3]], 9: [[11, .7], [14, 1.4], [17, 3.4], [19, 6]] };
+// passando do último zoom da tabela, a rua cresce como no chão, e as linhas finas quase nada
+function wid(c, z) { const a = W[c], u = a[a.length - 1]; if (z > u[0]) return u[1] * Math.pow(c < 7 ? 2 : 1.3, z - u[0]); if (z <= a[0][0]) return z < a[0][0] - .01 ? 0 : a[0][1]; for (let i = 1; i < a.length; i++) if (z <= a[i][0]) { const [z0, w0] = a[i - 1], [z1, w1] = a[i]; return w0 * Math.pow(w1 / w0, (z - z0) / (z1 - z0)); } }
 const mainCache = new Map();
 function mainCell(x, y) {
   const LCN = root.LCN, k = x + '/' + y;
@@ -1413,13 +1415,14 @@ function drawTile(cv, coords, theme, res) {
   for (const c of [6, 5, 4, 3, 2, 1]) { const w = wid(c, z); if (w > 1.6 || (c < 5 && w > .8)) line(c, w + cs, col(c)[1]); }
   for (const c of [6, 5, 4, 3, 2, 1]) line(c, wid(c, z), wid(c, z) <= 1.6 && c >= 5 && theme === 'light' ? T.minorC : col(c)[0]);
 }
-function make(L, theme0) {
+// ocupa: [[x, y, raio]] em pontos do zoom 17, o que o app desenha por cima de perto (as plataformas): ali o mapa não escreve nomes
+function make(L, theme0, ocupa) {
   let theme = theme0 || 'light';
   const res = Math.min(2, Math.max(1.5, root.devicePixelRatio || 1));
   const Tiles = L.GridLayer.extend({
     createTile(co) { const cv = L.DomUtil.create('canvas', 'leaflet-tile'); cv.width = cv.height = Math.round(256 * res); drawTile(cv, co, theme, res); return cv; }
   });
-  const tiles = new Tiles({ minZoom: 8, maxZoom: 19, updateWhenZooming: false, keepBuffer: 3 });
+  const tiles = new Tiles({ minZoom: 8, maxZoom: 21, updateWhenZooming: false, keepBuffer: 3 });
   const Labels = L.Layer.extend({
     onAdd(map) { this._map = map; if (!map.getPane('nomes')) { map.createPane('nomes').style.zIndex = 350; map.getPane('nomes').style.pointerEvents = 'none'; } this.cv = L.DomUtil.create('canvas', 'leaflet-zoom-hide', map.getPane('nomes')); map.on('moveend resize', this.draw, this); this.draw(); },
     onRemove(map) { map.off('moveend resize', this.draw, this); this.cv.remove(); },
@@ -1435,6 +1438,7 @@ function make(L, theme0) {
       const boxes = [], hit = (x, y, a, b) => boxes.some(q => Math.abs(q[0] - x) < q[2] + a && Math.abs(q[1] - y) < q[3] + b);
       const text = (s, x, y, font, col, hw, gap) => { cx.font = font; const tw = cx.measureText(s).width / 2, th = hw; if (hit(x, y, tw + (gap || 6), th + 3)) return false; boxes.push([x, y, tw + 4, th]); cx.strokeStyle = T.halo; cx.lineWidth = 3.2; cx.strokeText(s, x, y); cx.fillStyle = col; cx.fillText(s, x, y); return true; };
       const F = 'Overpass,system-ui,sans-serif';
+      if (ocupa && z >= 16.5) for (const [X, Y, r] of ocupa) { const x = (X - ox) * k, y = (Y - oy) * k, q = r * k; if (x > -q && y > -q && x < w + q && y < h + q) boxes.push([x, y, q, q]); }
       for (const [n, r, X, Y] of LCN.MP.l) {
         const x = (X - ox) * k, y = (Y - oy) * k;
         if (x < -60 || y < -20 || x > w + 60 || y > h + 20) continue;
@@ -1477,7 +1481,19 @@ function make(L, theme0) {
   const paint = b => { for (const q in tiles._tiles) { const t = tiles._tiles[q], s = 256 / Math.pow(2, t.coords.z - 17), x = t.coords.x * s, y = t.coords.y * s; if (x < b[2] && x + s > b[0] && y < b[3] && y + s > b[1]) drawTile(t.el, t.coords, theme, res); } labels.draw(); };
   return { addTo(map) { tiles.addTo(map); labels.addTo(map); return this; }, theme(t) { if (t === theme) return; theme = t; tiles.redraw(); labels.draw(); }, labels: () => labels.draw(), paint, land: () => TH[theme].land };
 }
-root.LCBASE = { make, TH };
+// o meio da parte do mapa que aparece não sai da região da RMTC. O meio da tela não serve de medida: o painel cobre um pedaço.
+// pad: as margens de agora, ou nada quando quem manda é a posição da pessoa
+const REG = [-17.02, -49.75, -16.24, -48.9]; // os pontos mais afastados, com uns 4 km de folga
+function hold(L, map, pad) {
+  map.on('moveend', () => {
+    const o = pad(); if (!o) return;
+    const sz = map.getSize(), p = L.point((o.paddingTopLeft[0] + sz.x - o.paddingBottomRight[0]) / 2, (o.paddingTopLeft[1] + sz.y - o.paddingBottomRight[1]) / 2), c = map.containerPointToLatLng(p);
+    const la = Math.max(REG[0], Math.min(REG[2], c.lat)), lo = Math.max(REG[1], Math.min(REG[3], c.lng)); if (la === c.lat && lo === c.lng) return;
+    // menos de 2 pontos é só arredondamento. Corrigir isso faz o mapa andar sozinho, porque cada movimento chama a conta de novo
+    const d = map.latLngToContainerPoint([la, lo]).subtract(p).round(); if (Math.abs(d.x) > 1 || Math.abs(d.y) > 1) map.panBy(d);
+  });
+}
+root.LCBASE = { make, hold, TH };
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
 /* Linha Certa — só na versão do navegador (linhacerta.pages.dev): endereços do servidor e o mapa de ruas em pedaços.
@@ -1643,6 +1659,119 @@ const LCRT = { stopTimes, parseTimes, stopUrl, whereBus, publish, canPublish };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCRT; else root.LCRT = LCRT;
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
+// Gerado por tools/terminais.py a partir de dados/terminais.geojson. Não edite à mão.
+(typeof window !== 'undefined' ? window : globalThis).LCTERM = [["30521 30522 30523 30524","Maranata","Oeste",12.0,1,[-16811709,-49363085,621,171]],["30512 30513","Maranata","Leste",12.0,1,[-16811133,-49362689,-630,-149]],["30121 30122 30123 30124 30125","Araguaia","Norte",9.3,1,[-16811649,-49242053,344,599]],["30111 30112 30113 30114","Araguaia","Sul",9.3,1,[-16811453,-49241346,-290,-541]],["30175 30176 30177 30178 30179","Veiga Jardim","Sul",11.5,1,[-16787503,-49279319,213,-713]],["30161 30162 30163 30164 30165 30166","Veiga Jardim","Norte",11.5,1,[-16787160,-49279604,-283,940]],["30412 30413 30414 30415 30416 30417 30418","Garavelo","A",9.0,1,[-16765442,-49349116,-58,-44,-160,-120,-130,-90,-130,-90,-140,-80,-150,-80,-120,-70,-63,-37]],["30420 30421 30422 30423 30424 30425 30426 30427","Garavelo","B",9.0,1,[-16766303,-49349526,63,36,160,90,130,80,130,100,120,80,160,120,100,80,100,90,55,49]],["30221 30222 30223","Cruzeiro","B",6.0,1,[-16745034,-49281415,-269,-512]],["30244 30245 30246","Cruzeiro","D Sul",3.6,1,[-16745285,-49281274,-292,-531]],["30242 30243","Cruzeiro","D Norte",3.6,1,[-16745375,-49281576,179,342]],["30251 30252 30253","Cruzeiro","E",6.0,1,[-16745404,-49281195,-292,-530]],["30262 30263","Cruzeiro","F",6.0,1,[-16745661,-49281366,-167,-277]],["30271 30272 30273","Cruzeiro","G",6.0,1,[-16745685,-49281014,-251,-461]],["30212 30213","Cruzeiro","A",9.0,1,[-16744253,-49280239,-317,-601]],["30072 30073 30074","Vila Brasília","A Oeste",3.8,1,[-16742489,-49255419,509,-150]],["30062 30063 30064 30065","Vila Brasília","A Leste",3.8,1,[-16742221,-49255428,-537,163]],["30343 30345 30346 30347","Bandeiras","C",7.0,1,[-16710332,-49310667,674,-23]],["30333 30334 30335 30336 30337 30338 30339","Bandeiras","B Oeste",6.4,1,[-16710671,-49310491,1063,-78]],["30327 30328 30329 30330","Bandeiras","B Leste",6.4,1,[-16710178,-49310408,-654,47]],["30314 30315 30316 30317 30318","Bandeiras","A",6.0,1,[-16710661,-49310232,933,-69]],["30016 30017","Isidória","E Oeste",2.7,1,[-16714055,-49253149,469,104]],["30014","Isidória","E Leste",2.7,1,[-16713595,-49252997,-468,-99]],["30041 30042 30043","Isidória","D",6.0,1,[-16713980,-49252948,420,105]],["30031 30032 30033","Isidória","C",6.0,1,[-16714001,-49252825,411,91]],["30021 30022 30023","Isidória","B",6.0,1,[-16714020,-49252717,390,94]],["30012 30013","Isidória","A",6.0,1,[-16714041,-49252597,271,63]],["30611 30612 30613","Parque Oeste","Norte",5.8,1,[-16701398,-49334285,44,480]],["30621 30622 30623 30624","Parque Oeste","Sul",5.8,1,[-16701451,-49333726,-58,-539]],["30711 30712 30713","Goiânia Viva","Sul",6.3,1,[-16696556,-49351283,311,-395]],["30722 30723","Goiânia Viva","Norte",6.3,1,[-16696264,-49351468,-202,256]],["31721 31722 31723 31726 31728","Senador Canedo","Oeste",9.6,1,[-16698036,-49101647,1073,-805]],["31713 31714 31715 31716","Senador Canedo","Leste",9.6,1,[-16697239,-49102024,-722,542]],["31724","Senador Canedo","Oeste externa",5.0,0,[-16697762,-49102000,124,-101]],["31411 31412 31413","Praça A","A",6.0,1,[-16673499,-49284231,199,-467]],["31422 31423 31424","Praça A","E",6.0,1,[-16673862,-49284849,-185,469]],["31414 31415 31416","Praça A","B",6.0,0,[-16673639,-49284271,204,-519]],["31417","Praça A","C",4.0,0,[-16673604,-49284527,104,-281]],["31418","Praça A","C Leste",4.0,0,[-16673724,-49284527,-119,282]],["31419 31420 31421","Praça A","D",6.0,0,[-16673693,-49284789,-196,488]],["31511 31512 31513 31514 31515 31516 31517 31518 31519 31520","Praça da Bíblia","A",6.0,1,[-16671542,-49235655,27,-1440]],["31534 31537","Praça da Bíblia","B Norte",4.0,1,[-16671590,-49236861,-30,1783]],["31535 31536","Praça da Bíblia","B Sul",4.0,1,[-16671684,-49235078,25,-1783]],["31524 31525 31526 31527 31528 31529 31530 31531","Praça da Bíblia","C",7.0,1,[-16671751,-49236235,-13,1180]],["31218 31217 31216 31215","Padre Pelágio","A",8.5,1,[-16659481,-49327992,881,11]],["31223 31222 31221 31220","Padre Pelágio","B",8.5,1,[-16659481,-49327840,881,29]],["31227 31226 31225 31224","Padre Pelágio","C",8.0,1,[-16659481,-49327666,881,14]],["31232 31233","Padre Pelágio","D Oeste",9.0,0,[-16659976,-49327536,522,17]],["31235 31234","Padre Pelágio","D Leste",8.0,0,[-16658861,-49327248,-881,6]],["31321 31322 31323 31324 31325 31326 31327","Dergo","B",8.0,1,[-16668282,-49305139,281,-1024]],["31311","Dergo","A Sul",2.0,1,[-16668207,-49304936,126,-469]],["31312","Dergo","A Norte",2.0,1,[-16668049,-49305399,-119,459]],["31661 31662 31663 31664 31665","Paulo Garcia","A",5.0,1,[-16660669,-49260879,988,-291]],["31671","Paulo Garcia","B Leste",5.0,0,[-16661107,-49260843,1317,-396]],["31672","Paulo Garcia","B Oeste",8.0,0,[-16659816,-49261327,-1317,395]],["31621 31622 31623 31624 31625 31626 31627 31628 31629 31630 31631","Novo Mundo","Sul",9.0,1,[-16666573,-49211919,1002,-1216]],["31611 31612","Novo Mundo","Eixo",9.0,1,[-16665517,-49212948,-1130,1371]],["30921 30922 30923","Trindade","B",8.0,1,[-16650646,-49489700,-356,-342]],["30920","Trindade","A",7.5,1,[-16650861,-49489734,-318,-332]],["30811 30813 30814","Vera Cruz","A Oeste",8.5,1,[-16657860,-49381888,580,144]],["30821 30822 30823 30824","Vera Cruz","A Leste",8.5,1,[-16657351,-49381591,-538,-150]],["30831 30832","Vera Cruz","B",7.0,1,[-16657246,-49381850,-387,-80]],["31911 31912 31913 31914 31915 31916","Hailé Pinheiro","A",5.0,1,[-16632262,-49272895,1023,-108]],["31921","Hailé Pinheiro","B Oeste",5.0,0,[-16632071,-49273122,-621,70]],["31924","Hailé Pinheiro","B Leste",4.3,0,[-16632341,-49272960,720,-79]],["31111 31113 31114","Recanto do Bosque","A",9.0,1,[-16606630,-49316946,603,-1093]],["31119 31120","Recanto do Bosque","C Sul",9.0,1,[-16606191,-49318189,-661,1136]],["31116 31117 31118","Recanto do Bosque","C Norte",3.8,0,[-16606145,-49318143,-613,1064]],["31121","Recanto do Bosque","B",10.0,0,[-16606731,-49317062,613,-1064]],["31004","Goianira","Oeste",7.0,1,[-16497429,-49424932,225,43]],["31005","Goianira","Leste",7.0,1,[-16497249,-49424751,-225,-46]],["31810 31813","Nerópolis","Oeste",4.8,1,[-16420546,-49220898,369,40]],["31812","Nerópolis","Leste",4.8,1,[-16420168,-49220751,-369,-38]]];
+;
+/* Linha Certa — de que lado da borda da plataforma a pessoa está, descontando o erro do GPS. Ideia do Felipe: a borda é uma linha;
+   de um lado é o embarque, do outro os ônibus, e atravessar a linha é entrar.
+
+   O GPS erra 3 a 8 metros em um terminal, mais do que a distância que importa. Mas esse erro muda devagar, e dá para descobrir boa
+   parte dele: enquanto espera, a pessoa só pode estar em cima da plataforma; se o GPS a mostra em outro lugar, a diferença é erro.
+   Para isso o app imagina centenas de versões da mesma viagem, cada uma com um lugar, um erro de GPS e uma direção do celular
+   (filtro de partículas). A cada passo todas andam; as que não combinam com o GPS ou com o mapa do terminal somem. No fim, a parte
+   das que atravessaram a linha é a chance de a pessoa ter entrado.
+
+   u: metros da borda, positivo no embarque e negativo do lado do ônibus. v: metros ao longo da borda. As bordas vêm de
+   dados/terminais.geojson. Não toca na tela nem na internet. */
+(function (root) {
+'use strict';
+const R = Math.PI / 180, N = 600, JP = .15, JS = 18;
+const sorte = s => { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+
+/* o: { W: fundura da plataforma, H: rumo da borda (graus; o ônibus fica à esquerda dele) } */
+function cria(o) { const P = { W: o.W, H: o.H, u: new Float64Array(N), v: new Float64Array(N), a: new Float64Array(N), k: new Float64Array(N), eu: new Float64Array(N), ev: new Float64Array(N), w: new Float64Array(N).fill(1 / N), p: 0, t: 0, g: 0, r: sorte(o.semente || 7), ok: false, pa: 9 }; return P; }
+const normal = P => Math.sqrt(-2 * Math.log(1 - P.r())) * Math.cos(6.283185 * P.r());
+// primeira posição: espalha as versões pela plataforma, com o erro que cada uma precisa ter
+function comeca(P, t, gu, gv, acc) {
+  const s = erro(acc); for (let i = 0; i < N; i++) { P.u[i] = .3 + P.r() * Math.max(.5, P.W - .5); P.v[i] = gv + normal(P) * s; P.a[i] = P.r() * 360; P.k[i] = 1.15 + normal(P) * .18; P.eu[i] = 0; P.ev[i] = 0; }
+  // o erro do GPS é calculado à parte em cada versão (filtro de Kalman): eu e ev são o palpite dele, p o quanto ainda pode variar
+  P.p = s * s; P.t = P.g = t; P.gu = P.gv = 1e9; P.ok = true; mede(P, t, gu, gv, acc);
+}
+const erro = acc => Math.max(2.2, Math.min(9, acc * .75));
+/* um segundo: anda: a pessoa deu passos; giro: para onde o celular aponta (graus, zero qualquer) ou null; porta: 0 a 1, a chance de
+   haver um ônibus de porta aberta na borda */
+function passo(P, anda, giro, porta) {
+  if (!P.ok) return;
+  if (!anda) { P.pa++; return; }
+  // cada vez que ela volta a andar, a direção pode ter mudado sem o app notar (trocou de mão, virou o celular)
+  if (P.pa > 3) for (let i = 0; i < N; i++) P.a[i] = P.r() < JP ? P.r() * 360 : P.a[i] + normal(P) * JS;
+  P.pa = 0; P.p += 1.2; // andando, o GPS erra mais: chega atrasado e, em muitos celulares, só se mexe depois de alguns passos
+  for (let i = 0; i < N; i++) {
+    const h = giro == null ? P.r() * 360 : giro + P.a[i] + normal(P) * 14, m = P.k[i] * (P.u[i] < .3 ? .7 : 1) * (.75 + P.r() * .5), d = (h - P.H) * R, u0 = P.u[i];
+    let u = u0 + Math.sin(d) * m, v = P.v[i] + Math.cos(d) * m;
+    if (u0 > 0 && u <= 0) { // atravessar a borda: só com ônibus ali; sem ele, quase ninguém desce para a pista
+      if (P.r() > porta) { u = .15 + P.r() * .3; if (porta < .05) P.w[i] *= .6; }
+    } else if (u0 <= 0 && u < -2.4) u = -2.2 + P.r() * .5; // dentro do ônibus só dá para andar no corredor
+    if (u > P.W) { u = P.W - P.r() * .5; P.w[i] *= .7; }
+    P.u[i] = u; P.v[i] = v;
+  }
+}
+// celular mudou de lugar no corpo: a direção em que ele aponta não vale mais. bus: o que a bússola diz agora, e se ele está na mão
+// (na mão, quase sempre aponta para onde a pessoa vai); perto de ferro ela erra, então é só um palpite
+function mexeu(P, giro, bus, mao) { if (P.ok) for (let i = 0; i < N; i++) if (P.r() < .85) P.a[i] = mao && giro != null && bus != null && P.r() < .75 ? bus - giro + normal(P) * 28 : P.r() * 360; }
+// posição do GPS. outra: veio de outra fonte (GPS, Wi-Fi…), e o erro dela ainda não se sabe
+function mede(P, t, gu, gv, acc, outra) {
+  if (!P.ok) { comeca(P, t, gu, gv, acc); return; }
+  if (outra) { P.p = erro(acc) * erro(acc); P.eu.fill(0); P.ev.fill(0); }
+  // muito celular segura a posição enquanto a pessoa está quase parada: a mesma posição de novo não é notícia, e o erro segue mudando por baixo
+  else if (Math.hypot(gu - P.gu, gv - P.gv) < .4) return;
+  P.gu = gu; P.gv = gv;
+  const dt = Math.max(0, (t - P.t) / 1000), s = erro(acc), ro = Math.exp(-dt / 80), q = s * s * (1 - ro * ro), r = 1.4 * 1.4; P.t = t;
+  const p = P.p * ro * ro + q, K = p / (p + r), v2 = p + r; let W = 0;
+  for (let i = 0; i < N; i++) {
+    const eu = P.eu[i] * ro, ev = P.ev[i] * ro, iu = gu - P.u[i] - eu, iv = gv - P.v[i] - ev;
+    P.w[i] *= Math.exp(-(iu * iu + iv * iv) / (2 * v2)) + 1e-4; P.eu[i] = eu + K * iu; P.ev[i] = ev + K * iv; W += P.w[i];
+  }
+  P.p = p * (1 - K); let n = 0; for (let i = 0; i < N; i++) { P.w[i] /= W; n += P.w[i] * P.w[i]; }
+  if (1 / n < N * .5) sorteia(P);
+}
+function sorteia(P) { // as versões que combinam se multiplicam; as que não combinam somem
+  const c = ['u', 'v', 'a', 'k', 'eu', 'ev'], o = c.map(k => P[k].slice()); let x = P.r() / N, s = P.w[0], j = 0;
+  for (let i = 0; i < N; i++) { while (x > s && j < N - 1) s += P.w[++j]; c.forEach((k, n) => { P[k][i] = o[n][j]; }); P.a[i] += normal(P) * 4; P.k[i] = Math.max(.6, Math.min(1.8, P.k[i] + normal(P) * .03)); x += 1 / N; }
+  P.w.fill(1 / N);
+}
+// { p: chance de estar do lado do ônibus, u: metros da borda, v: metros ao longo dela, erro: quanto u ainda pode variar }
+function onde(P) { if (!P.ok) return null; let p = 0, u = 0, v = 0, q = 0; for (let i = 0; i < N; i++) { if (P.u[i] <= 0) p += P.w[i]; u += P.w[i] * P.u[i]; v += P.w[i] * P.v[i]; } for (let i = 0; i < N; i++) q += P.w[i] * Math.pow(P.u[i] - u, 2); return { p, u, v, erro: Math.sqrt(q) }; }
+
+// ---------- as bordas (terminais.js) ----------
+let BD = null;
+function bordas() { // { t: terminal, n: plataforma, W: fundura, ok: a imagem deixou ver bem, pts, ids }
+  if (!BD) BD = (root.LCTERM || []).map(([ids, t, n, W, ok, c]) => { let a = c[0], b = c[1]; const pts = [[a / 1e6, b / 1e6]]; for (let i = 2; i < c.length; i += 2) { a += c[i]; b += c[i + 1]; pts.push([a / 1e6, b / 1e6]); } return { t, n, W, ok: !!ok, pts, ids: ids.split(' ') }; });
+  return BD;
+}
+const M1 = 111195, kx = la => M1 * Math.cos(la * R);
+/* a borda no pedaço em que fica o ponto id, como eixo de medida: o lugar mais perto do ponto, o rumo ali e onde a borda começa e acaba
+   (de, ate: metros a partir do ponto). null: ponto sem borda */
+function borda(id, lat, lon) {
+  const b = bordas().find(x => x.ids.includes(String(id))); if (!b) return null; const k = kx(lat); let m = null, c = 0;
+  for (let i = 1; i < b.pts.length; i++) {
+    const [a0, o0] = b.pts[i - 1], [a1, o1] = b.pts[i], dx = (o1 - o0) * k, dy = (a1 - a0) * M1, l = Math.hypot(dx, dy), px = (lon - o0) * k, py = (lat - a0) * M1, f = Math.max(0, Math.min(1, (px * dx + py * dy) / (l * l))), d = Math.hypot(px - f * dx, py - f * dy);
+    if (!m || d < m.d) m = { d, lat: a0 + f * (a1 - a0), lon: o0 + f * (o1 - o0), H: (Math.atan2(dx, dy) / R + 360) % 360, de: -c - f * l };
+    c += l;
+  }
+  return Object.assign(m, { ate: c + m.de, W: b.W, ok: b.ok, n: b.n });
+}
+// [metros da borda (positivo no embarque), metros ao longo dela]
+function uv(b, lat, lon) { const x = (lon - b.lon) * kx(b.lat), y = (lat - b.lat) * M1, s = Math.sin(b.H * R), c = Math.cos(b.H * R); return [x * c - y * s, x * s + y * c]; }
+// o caminho de volta: [latitude, longitude] de quem está a u metros da borda e v metros ao longo dela
+function ll(b, u, v) { const s = Math.sin(b.H * R), c = Math.cos(b.H * R); return [b.lat + (v * c - u * s) / M1, b.lon + (u * c + v * s) / kx(b.lat)]; }
+// contorno da faixa de largura w ao lado da borda: positiva no embarque, negativa nos ônibus
+function lado(b, w) {
+  const k = kx(b.pts[0][0]), q = b.pts.map(([la, lo], i) => { const a = b.pts[Math.max(0, i - 1)], z = b.pts[Math.min(b.pts.length - 1, i + 1)], x = (z[1] - a[1]) * k, y = (z[0] - a[0]) * M1, l = Math.hypot(x, y); return [la - x / l * w / M1, lo + y / l * w / k]; });
+  return b.pts.concat(q.reverse());
+}
+
+const trechos = b => { const k = kx(b.pts[0][0]); return b.pts.slice(1).map((p, i) => Math.hypot((p[1] - b.pts[i][1]) * k, (p[0] - b.pts[i][0]) * M1)); }, comp = b => trechos(b).reduce((x, y) => x + y, 0); // metros
+// um lugar da borda (q: que parte dela já ficou para trás, de 0 a 1), afastado w metros, e o rumo ali: onde vai o nome da faixa
+function meio(b, w, q) {
+  const k = kx(b.pts[0][0]), D = trechos(b); let f = comp(b) * (q == null ? .5 : q), i = 0; while (i < D.length - 1 && f > D[i]) f -= D[i++];
+  const a = b.pts[i], z = b.pts[i + 1], x = (z[1] - a[1]) * k / D[i], y = (z[0] - a[0]) * M1 / D[i]; return { ll: [a[0] + (y * f - x * w) / M1, a[1] + (x * f + y * w) / k], H: (Math.atan2(x, y) / R + 360) % 360 };
+}
+
+const LCP = { cria, passo, mexeu, mede, onde, erro, bordas, borda, uv, ll, lado, meio, comp };
+if (typeof module !== 'undefined' && module.exports) module.exports = LCP; else root.LCP = LCP;
+})(typeof window !== 'undefined' ? window : globalThis);
+;
 /* Linha Certa — telas do app: busca, linha, ponto, como chegar, guia a pé e dentro do ônibus.
    A rede (linhas, pontos, ruas, lugares) vem de net.js e funciona sem internet; o tempo real vem de rt.js. */
 (() => {
@@ -1686,22 +1815,26 @@ function shH(n) { const h = window.innerHeight; return n === 'full' ? h - 76 : n
 function setSnap(n, silent) { snap = n; shPx = shH(n); document.documentElement.style.setProperty('--sh', shPx + 'px'); if (!silent) setTimeout(() => base && base.labels(), 280); }
 let map, base, LY, meM = null, follow = false;
 function initMap() {
-  map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: .5, minZoom: 9, maxZoom: 19, wheelPxPerZoomLevel: 90, maxBounds: [[-17.7, -50.4], [-15.7, -48.1]], maxBoundsViscosity: .8 }).setView([-16.69, -49.27], 12);
+  map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: .5, minZoom: 8, maxZoom: 21, wheelPxPerZoomLevel: 90 }).setView([-16.69, -49.27], 12);
   L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map).addAttribution('© <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
   document.body.classList.toggle('cl', IN_CLAUDE);
-  if (desk()) L.control.zoom({ position: 'topright', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(map);
-  LY = { route: L.layerGroup().addTo(map), dots: L.layerGroup().addTo(map), marks: L.layerGroup().addTo(map), bus: L.layerGroup().addTo(map) };
+  if (desk()) { const q = k => map.setZoomAround(meio(), Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + k))); Object.assign(L.control.zoom({ position: 'topright', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }), { _zoomIn: () => q(1), _zoomOut: () => q(-1) }).addTo(map); }
+  LY = { zona: L.layerGroup().addTo(map), route: L.layerGroup().addTo(map), dots: L.layerGroup().addTo(map), marks: L.layerGroup().addTo(map), bus: L.layerGroup().addTo(map) };
   const zc = () => map.getContainer().classList.toggle('zlo', map.getZoom() < 13.5);
   map.on('zoomend', () => { zc(); drawDots(); }); zc();
   map.on('moveend', () => { drawDots(); layPins(); });
+  window.LCBASE.hold(L, map, () => NAV && follow ? null : padOpt());
   map.on('dragstart', () => { if (NAV && follow) { follow = false; fabs(); } });
   map.on('click', e => { if (S.pickFor) return; const s = C.near(e.latlng.lat, e.latlng.lng, 1, 60)[0]; if (s && !NAV && map.getZoom() >= 15) go('#p-' + C.N.S.id[s.i]); });
 }
-function padOpt() { const guide = NAV ? 96 : 0; return desk() ? { paddingTopLeft: [($('#sheet').offsetWidth || 380) + 50, 50 + guide], paddingBottomRight: [60, 50] } : { paddingTopLeft: [40, 112 + guide * .4], paddingBottomRight: [104, shPx + 46] }; }
+// com o painel aberto inteiro o mapa nem aparece: vale o espaço que ele terá quando o painel voltar
+function padOpt() { const guide = NAV ? 96 : 0; return desk() ? { paddingTopLeft: [($('#sheet').offsetWidth || 380) + 50, 50 + guide], paddingBottomRight: [60, 50] } : { paddingTopLeft: [40, 112 + guide * .4], paddingBottomRight: [104, Math.min(shPx, shH(NAV ? 'nav' : 'half')) + 46] }; }
 function fit(pts, z) { if (!pts.length) return; map.fitBounds(L.latLngBounds(pts), Object.assign({ maxZoom: z || 16.5, animate: !RM.matches }, padOpt())); }
+// o meio do mapa que aparece, descontando o painel
+const meio = () => { const p = padOpt(), s = map.getSize(); return L.point((p.paddingTopLeft[0] + s.x - p.paddingBottomRight[0]) / 2, (p.paddingTopLeft[1] + s.y - p.paddingBottomRight[1]) / 2); };
 function center(ll, z, soft) {
   z = z || map.getZoom();
-  const p = padOpt(), sz = map.getSize(), off = L.point((p.paddingTopLeft[0] + sz.x - p.paddingBottomRight[0]) / 2 - sz.x / 2, (p.paddingTopLeft[1] + sz.y - p.paddingBottomRight[1]) / 2 - sz.y / 2);
+  const off = meio().subtract(map.getSize().divideBy(2));
   const c = map.unproject(map.project(ll, z).subtract(off), z);
   if (soft && z === map.getZoom()) map.panTo(c, { animate: !RM.matches, duration: .9, easeLinearity: 1 }); else map.setView(c, z, { animate: !RM.matches });
 }
@@ -1735,9 +1868,28 @@ function layPins() {
   });
 }
 const SR = typeof L !== 'undefined' ? L.canvas({ padding: .3 }) : null;
+const LU = window.LCP;
+// os terminais por dentro: a plataforma de embarque e, do outro lado da borda, a faixa onde o ônibus para (terminais.js). As bordas que
+// a imagem de satélite não deixou ver bem ficam de fora
+function zonas(z) {
+  LY.zona.clearLayers(); if (z < 16.5) return; const q = map.getBounds().pad(.1), e = isDark(), O = { renderer: SR, stroke: false, interactive: false }, gr = z >= 19.5;
+  const nome = (m, t, c) => { let g = ((m.H - 90) % 180 + 180) % 180; if (g > 90) g -= 180; LY.zona.addLayer(L.marker(m.ll, { icon: L.divIcon({ className: 'zn' + c + (gr ? ' g' : ''), html: `<span style="--a:${Math.round(g)}deg">${esc(t)}</span>`, iconSize: [0, 0] }), interactive: false, keyboard: false })); }; // escrito ao longo da faixa
+  // o nome sai de perto dos alfinetes, que cobririam as letras
+  const P = []; LY.marks.eachLayer(m => P.push(map.latLngToContainerPoint(m.getLatLng()).subtract([0, 30])));
+  const livre = (b, q0, r) => [q0, q0 + r, q0 - r].map(k => { const c = map.latLngToContainerPoint(LU.meio(b, 0, k).ll); return [k, P.reduce((n, p) => Math.min(n, p.distanceTo(c)), 110)]; }).sort((x, y) => y[1] - x[1])[0][0];
+  for (const b of LU.bordas()) {
+    if (!b.ok || !q.intersects(L.latLngBounds(b.pts))) continue;
+    LY.zona.addLayer(L.polygon(LU.lado(b, b.W), Object.assign({ fillColor: e ? '#7aa7f7' : '#1f4e9e', fillOpacity: .2 }, O))).addLayer(L.polygon(LU.lado(b, -3.2), Object.assign({ fillColor: '#ffb81c', fillOpacity: e ? .35 : .5 }, O))).addLayer(L.polyline(b.pts, { renderer: SR, color: e ? '#eef0f2' : '#17191c', weight: z >= 18 ? 3 : 2, interactive: false }));
+    if (z < 18) continue;
+    const n = Math.max(1, Math.round(LU.comp(b) / (gr ? 45 : 80))), px = b.W * 2 ** z / 149900; // em plataforma comprida o nome se repete, para sempre haver um na tela. px: a largura dela na tela
+    for (let i = 0; i < n; i++) { const k = livre(b, (i + .5) / n, .21 / n); nome(LU.meio(b, b.W / 2, k), (px < 16 ? '' : 'Embarque ') + b.n, ''); if (z >= 19) nome(LU.meio(b, -1.6, k), 'Ônibus', ' o'); }
+  }
+}
+// onde ficam as plataformas, para o mapa não escrever nomes por baixo delas (base.js)
+const ocupa = () => LU.bordas().filter(b => b.ok).flatMap(b => { const n = Math.ceil(LU.comp(b) / 5); return [...Array(n + 1)].map((_, i) => { const p = map.project(LU.meio(b, (b.W - 3.2) / 2, i / n).ll, 17); return [p.x, p.y, (b.W + 3.2) / 2 / 1.143]; }); }); // no zoom 17, cada ponto tem 1,143 metro
 function drawDots() {
   LY.dots.clearLayers();
-  const z = map.getZoom();
+  const z = map.getZoom(); zonas(z);
   if (dots && z >= 13) {
     const r = z >= 16 ? 5.5 : z >= 14.5 ? 4 : 2.6, c = colM(dots.p.L), from = dots.from || 0, to = dots.to == null ? dots.p.st.length - 1 : dots.to;
     for (let k = from; k <= to; k++) { if (dots.sMin != null && dots.p.s[k] < dots.sMin) continue; const i = dots.p.st[k], m = L.circleMarker([C.N.S.lat[i], C.N.S.lon[i]], { renderer: SR, radius: r, color: c, weight: z >= 14.5 ? 2.5 : 1.5, fillColor: '#fff', fillOpacity: 1 }); if (!NAV) m.on('click', ev => { L.DomEvent.stop(ev); S.lk[dots.p.L.n + dots.p.d] = k; vLine(dots.p.L, dots.p.d, true); }); LY.dots.addLayer(m); }
@@ -2328,7 +2480,7 @@ function restoreNav() {
 function enter(i, ph, o) { E.vai(NAV, i, ph, o); depois(); }
 function depois() { // refaz a tela, o mapa e a conta para a etapa nova
   if (NAV.phase === 'fim') { finish(); return; }
-  Object.assign(NAV, { said: -1, eta: null, prev: {}, top: true }); tripNote(null); resetBus();
+  Object.assign(NAV, { said: -1, eta: null, prev: {}, top: true, din: null }); tripNote(null); resetBus();
   askLegs(); body().scrollTop = 0; tickEta(); navMap(); navPaint(); saveNav(); fabs(); trackBus();
 }
 // diário: i começou, p chegou no ponto, e entrou, s o ônibus saiu, d desceu, x perdeu o ônibus, o passou do ponto, m mudou o caminho
@@ -2342,7 +2494,7 @@ function muda(auto, txt, bt, f) {
   f(); NAV.un = u; NAV.nt = { txt, bt, at: Date.now(), ms: auto ? 18e4 : 4e4 }; depois();
 }
 function desfaz() {
-  const u = NAV.un, now = Date.now(); if (!u) return;
+  const u = NAV.un, now = Date.now(); if (!u) return; desconta(u);
   const j = NAV.i; NAV.I = u.I; E.vai(NAV, u.i, u.phase, { s: u.s, hand: u.hand }); Object.assign(NAV, { s: u.s, sg: u.sg, fired: u.fired, b0: u.b0, tA: u.tA, end: now, sai: u.sai, volta: null, un: null, nt: null });
   // o app não insiste no que a pessoa acabou de negar
   if (u.auto === 'entrou') NAV.hold[j] = now + 24e4; if (u.auto === 'desceu') NAV.hold['d' + u.i] = now + 24e4;
@@ -2376,11 +2528,11 @@ function acontece(e, now) {
   else if (e.e === 'ponto') { buzz([200, 100, 200]); voz('Você chegou ao ponto.'); anota('p', now, ponto(nx, nx.a), '', NAV.i + 1); E.aplica(NAV, e, now); depois(); }
   else if (e.e === 'entrou') {
     const h = NAV.I[e.i]; if (!legS(h).s.on) return; // a linha não está rodando: é outro carro pela mesma rua
-    const r = qual(h, e), m = r.q.p.L.n, A = ponto(r.q, r.q.a);
-    muda('entrou', `Pelo GPS, você entrou no ${m} às ${clk(e.t)}.`, 'Não entrei', () => { naoPerdeu(e.i, e.t); if (r.q !== h) toLineLeg(h, m); NAV.sai = null; E.aplica(NAV, Object.assign({}, e, { s: r.s }), now); anota('e', e.t, m, A, NAV.i, abre(r.q)); });
-    buzz([120]); voz(`Você entrou no ${m}.`);
+    const r = qual(h, e), m = r.q.p.L.n, A = ponto(r.q, r.q.a), d = NAV.din && NAV.din.i === e.i ? NAV.din : null; if (d) conferiu(true, queda());
+    muda('entrou', d ? `O ${m} saiu com você às ${clk(now)}.` : `Pelo GPS, você entrou no ${m} às ${clk(e.t)}.`, 'Não entrei', () => { naoPerdeu(e.i, e.t); if (r.q !== h) toLineLeg(h, m); NAV.sai = null; E.aplica(NAV, Object.assign({}, e, { s: r.s }), now); anota('e', d ? d.t : e.t, m, A, NAV.i, d ? 0 : abre(r.q)); if (d) anota('s', now, m); });
+    if (d) NAV.un.cf = 1; buzz([120]); if (!d) voz(`Você entrou no ${m}.`);
   } else if (e.e === 'saiu') { anota('s', e.t, n); saveNav(); } // tinha entrado com ele parado
-  else if (e.e === 'engano') { NAV.H = NAV.H.filter(x => !(x.c === 'e' && x.i === NAV.i)); NAV.hv++; NAV.un = NAV.nt = null; E.aplica(NAV, e, now); toast('Você não saiu do ponto. Continuo esperando o ônibus com você.'); depois(); }
+  else if (e.e === 'engano') { desconta(NAV.un); NAV.H = NAV.H.filter(x => !(x.c === 'e' && x.i === NAV.i)); NAV.hv++; NAV.un = NAV.nt = null; E.aplica(NAV, e, now); toast('Você não saiu do ponto. Continuo esperando o ônibus com você.'); depois(); }
   else if (e.e === 'desceu') {
     if (!NAV.fired.a0 && !e.antes) warn('Confira se é aqui que você desce', nm, [700, 200, 700], 'Confira se é aqui que você desce. ' + nm); // o GPS sumiu bem na chegada
     const fora = e.over || e.antes;
@@ -2429,10 +2581,12 @@ function desci(certo) {
 }
 // o ônibus de que se trata agora: o que pode ter acabado de sair ou, sem ele, o próximo
 const alvo = () => [NAV.mi, NAV.tg].find(o => o && o.i === NAV.i) || null;
+// a hora dele como está no alto da tela: a RMTC manda minutos inteiros, que vão e voltam
+const horaDe = o => NAV.bus && NAV.bus.at && NAV.bus.i === o.i && Math.abs(NAV.bus.at - o.at) < 9e4 ? NAV.bus.at : o.at;
 // perdeu o ônibus: a conta passa para o seguinte
 function perdi() {
-  const g = NAV.I[NAV.i], o = alvo(), now = Date.now(), at = o && o.at < now + 9e5 ? o.at : now;
-  dlg.open && dlg.close(); NAV.skip = { i: NAV.i, at: at + 15e4 }; NAV.tg = NAV.mi = null; anota('x', now, o ? o.n : g.p.L.n, o && at === o.at ? Math.round(o.at / 1000) : null); NAV.eta = null; tickEta(); navPaint(); saveNav();
+  const g = NAV.I[NAV.i], o = alvo(), now = Date.now(), at = o && o.at < now + 9e5 ? o.at : now, h = o && horaDe(o);
+  dlg.open && dlg.close(); naoEra(); NAV.skip = { i: NAV.i, at: at + 15e4 }; NAV.tg = NAV.mi = null; anota('x', now, o ? o.n : g.p.L.n, o && at === o.at ? Math.round(h / 1000) : null); NAV.eta = null; tickEta(); navPaint(); saveNav();
   toast(NAV.tg ? `O próximo passa às ${clk(NAV.tg.at)}.` : 'A RMTC ainda não mostra o próximo.');
 }
 function etapasModal() {
@@ -2503,9 +2657,9 @@ function ficou(b, now) {
     if (now < m.at + 1e5) return true;
     if (d > (E.term(A.i) ? 170 : 90) + (P ? P.acc * .5 : 0) && now < m.at + 3e5) return true; // sem GPS ou saindo do ponto: deve ter entrado
     if (!P) return false; // sem GPS não dá para saber: a tela pergunta
-    if (now < m.at + 24e4 && comeca(g) && !foraDaFaixa(now)) { if (!m.q) { m.q = 1; NAV.per = m; } return true; } // onde a linha começa, ele pode estar atrasado com a pessoa já dentro
+    if (NAV.din ? now < m.at + 36e4 : now < m.at + 24e4 && comeca(g) && !foraDaFaixa(now)) { if (!m.q && !NAV.din) { m.q = 1; NAV.per = m; } return true; } // onde a linha começa, ele pode estar atrasado com a pessoa já dentro
   }
-  NAV.mi = null; anota('x', now, m.n, Math.round(m.at / 1000), m.i); NAV.say = m; saveNav(); return false;
+  NAV.mi = null; if (wt) naoEra(); anota('x', now, m.n, Math.round(m.at / 1000), m.i); NAV.say = m; saveNav(); return false;
 }
 // a hora de chegada só muda quando a diferença passa de 1 minuto: é a mesma que vai no link
 function tickEta() {
@@ -2536,7 +2690,7 @@ const foraDaFaixa = now => { const y = E.faixa(NAV, NAV.I[NAV.i], now); return !
 function talvez(now) { const g = NAV.I[NAV.i], b = NAV.bus; return NAV.phase === 'wait' && !NAV.far && !!b && b.i === NAV.i && !!b.at && abre(g) && b.at - now < (comeca(g) ? 6e5 : 18e4) && !foraDaFaixa(now); }
 // está chegando, ou vai sair: avisa uma vez por ônibus
 function dizVem(now) {
-  const b = NAV.bus; if (NAV.phase !== 'wait' || !b || b.i !== NAV.i || !b.live || !b.at || b.at - now > (comeca(NAV.I[NAV.i]) ? 24e4 : 15e4) || (NAV.vem && Math.abs(b.at - NAV.vem) < 36e4)) return;
+  const b = NAV.bus; if (NAV.phase !== 'wait' || NAV.din || !b || b.i !== NAV.i || !b.live || !b.at || b.at - now > (comeca(NAV.I[NAV.i]) ? 24e4 : 15e4) || (NAV.vem && Math.abs(b.at - NAV.vem) < 36e4)) return;
   NAV.vem = b.at; const g = NAV.I[NAV.i], m = Math.max(1, Math.round((b.at - now) / 6e4));
   const pf = E.term(g.p.st[g.a]) ? G.inAt(ponto(g, g.a).split(' - ')[1] || D.aqui(ponto(g, g.a))) : '';
   const lg = abre(g) && foraDaFaixa(now);
@@ -2544,6 +2698,110 @@ function dizVem(now) {
   else if (comeca(g)) warn(`O ${b.n} sai em ${m} min`, `${pf ? pf[0].toUpperCase() + pf.slice(1) + '. ' : ''}Já entrou nele? Toque em “Entrei no ${b.n}”.`, [150, 80, 150], `O ${b.n} sai em ${m} ${m === 1 ? 'minuto' : 'minutos'}.`);
   else warn(`O ${b.n} está chegando`, `Passa em ${m} min${pf ? ' ' + pf : ''}`, [150, 80, 150], `O ${b.n} está chegando.`);
 }
+
+// ---------- entrou no ônibus parado? ----------
+// No app do celular (1.8.1 em diante). Enquanto a pessoa espera onde o ônibus costuma ficar parado, sinal.js e lugar.js comparam os sinais
+// que o metal tampa e calculam de que lado da borda da plataforma ela está. É um palpite, e as telas dizem "parece": a conta da chegada
+// não muda por causa dele, um toque corrige, e a certeza vem quando o ônibus anda. ESP: a espera de agora, { j: parte da viagem, Z }
+const SN = window.LCM; let ESP = null;
+function espreita(now) {
+  let j = -1; if (SN && NATIVE && NATIVE.sinais && !NAV.sim) {
+    const g = NAV.I[NAV.i], nx = NAV.I[NAV.i + 1]; if (NAV.phase === 'wait' && abre(g)) j = NAV.i;
+    else if (NAV.phase === 'walk' && nx && nx.k === 'b' && abre(nx) && g.r.m.len - NAV.s < 150) j = NAV.i + 1; // o que se mede chegando já serve de comparação
+  }
+  if (j >= 0 && ESP && ESP.j === j) { if (now - ESP.Z.at > 9000 && now - ESP.ped > 9000) { ESP.ped = now; NATIVE.sinais(true); } return; }
+  if (j < 0) { if (ESP) { ESP = null; NATIVE.sinais(false); } return; }
+  const g = NAV.I[j], a = C.stop(g.p.st[g.a]), so = !(g.tw || []).some(q => q.p.st[q.a] !== g.p.st[g.a]); // linhas em plataformas diferentes: não há uma borda só
+  ESP = { j, ped: now, wt: now - 1500, gt: 0, Z: SN.vigia(LU, so ? LU.borda(a.id, a.lat, a.lon) : null, folga()) }; NATIVE.sinais(true);
+}
+window.lcSin = (t, giros, bolso, campo, rumo, txt) => { const Z = NAV && ESP ? ESP.Z : MED && MED.Z; if (Z) SN.le(Z, Date.now(), giros, bolso, campo, rumo, txt); };
+// os passos e as posições que chegaram desde a última vez. q: { wt, gt }, até onde a conta já viu; N: { mov, F }
+function entrega(Z, q, N, now, rola) {
+  const W = N.mov ? N.mov.W.filter(w => w[0] > q.wt) : [];
+  if (W.length) { W.forEach(w => SN.andou(Z, w[0], w[1], rola)); q.wt = W[W.length - 1][0]; } else if (now - q.wt > 6000) SN.andou(Z, now, 0, rola);
+  for (const f of N.F) if (f.t > q.gt) { q.gt = f.t; SN.gps(Z, f.t, f.lat, f.lon, f.acc, f.de); }
+}
+function parece(now) { // uma vez por segundo
+  espreita(now); if (!ESP) return; const Z = ESP.Z, M = NAV.mov;
+  // quem não dá passos que o sensor sinta (cadeira de rodas, celular na bolsa): vale a posição, andando na velocidade de gente
+  const v = M && M.anda === 1 ? null : E.vel(NAV, now, 9000), rola = !!v && v.v > .45 && v.v < 2.6;
+  entrega(Z, ESP, NAV, now, rola);
+  const g = NAV.I[NAV.i], b = NAV.bus, pode = NAV.phase === 'wait' && !NAV.far && !!b && b.i === NAV.i && !!b.at && b.at - now < (comeca(g) ? 72e4 : 24e4) && !foraDaFaixa(now), r = SN.olha(Z, now, { falta: b && b.at ? Math.max(0, (b.at - now) / 6e4) : null, pode, no: NAV.phase === 'wait' && !NAV.far });
+  if (r === 'dentro') { NAV.din = { i: NAV.i, t: Math.min(now, Z.S.din.t + 4000), n: b.n }; buzz([120]); if (S.aviso === 'voz') speak(`Parece que você entrou no ${b.n}.`); NAV.top = true; NAV.hv++; navMap(); }
+  else if (r === 'fora' && NAV.din) { toast(`Parece que você saiu do ${NAV.din.n}. Continuo esperando com você.`); NAV.din = null; NAV.hv++; navMap(); }
+}
+// onde ela está na plataforma, sem a parte do erro do GPS que a conta de lugar.js descobriu: é o que o mapa e o link mostram.
+// null quando não há conta ou quando o GPS diz que ela está em outro lugar do terminal
+function noTerminal() {
+  const c = NAV.phase === 'wait' && ESP && ESP.j === NAV.i && ESP.Z.p, P = c && pos(), b = c && ESP.Z.b; if (!P) return null;
+  const q = LU.ll(b, NAV.din ? Math.min(c.u, -1.2) : Math.max(c.u, .6), Math.max(b.de, Math.min(b.ate, c.v))); return NAV.din || G.dist(P.lat, P.lon, q[0], q[1]) < Math.max(12, P.acc * 2) ? q : null;
+}
+// o que o app já acertou e errou neste celular. Errando muito, ele passa a exigir mais ou se cala
+const feito = () => store.get('sinal', { ok: 0, err: 0, q: [] });
+function conferiu(ok, q) { const f = feito(); if (ok != null) f[ok ? 'ok' : 'err']++; if (q != null) f.q = f.q.concat(Math.round(q)).slice(-8); store.set('sinal', f); }
+const folga = () => { const f = feito(), n = f.ok + f.err; return f.err >= 3 && f.err / n > .5 ? 99 : f.err >= 2 && f.err / n > .25 ? 1.2 : 0; };
+const feitoTxt = () => { const f = feito(), n = f.ok + f.err; return (n ? ` Neste celular, acertou ${f.ok} de ${n} ${n === 1 ? 'vez' : 'vezes'}.` : '') + (f.q.length ? ` Quanto os sinais caíram nas últimas entradas: ${f.q.join(', ')} dB.` : ''); };
+const queda = () => { const s = ESP && ESP.Z.S; return s && s.r && Date.now() - s.et < 9e4 ? s.r.M : null; }; // quanto os sinais caíram na última medida
+const desconta = u => { if (!u || !u.cf) return; const f = feito(); f.ok = Math.max(0, f.ok - 1); f.err++; store.set('sinal', f); }; // a pessoa desfez o que tinha contado como acerto
+function naoEra() { if (!NAV.din) return; NAV.din = null; NAV.hv++; navMap(); if (ESP) SN.nega(ESP.Z, Date.now()); conferiu(false); }
+function naoEntrei() { naoEra(); NAV.eta = null; tickEta(); navPaint(); saveNav(); toast('Certo. Continuo esperando com você.'); }
+
+// Teste no terminal (Ajustes): meio minuto na plataforma, meio minuto dentro do ônibus parado, com as mesmas contas da viagem. O app diz
+// se perceberia a entrada e quanto cada valor mudou. É assim que se sabe se a ideia funciona em um ônibus de verdade
+let MED = null;
+const MEIO = 32, pl = (n, t) => `${n} ${t}${n === 1 ? '' : 's'}`;
+function medir() {
+  const now = Date.now(); MED = { Z: SN.vigia(LU, null, 0), N: { F: [], phase: 'wait', mov: null }, f: 0, t: 0, ped: 0, wt: now, gt: 0, ini: now, B: [], n: {} };
+  const liga = () => { if (!MED) return; try { NATIVE.trip('Teste dos sinais', 'Ligado enquanto a janela do teste estiver aberta.', false); NATIVE.locStart(); } catch (e) { /* sem o serviço não há o que medir */ } };
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(liga, liga, { timeout: 8000, maximumAge: 6e4 }); else liga(); // pede a permissão, se ainda não tem
+  keepAwake(true); medeTela(now);
+}
+// a plataforma onde ela está, pelas últimas posições: a borda mais perto, se houver uma desenhada ali
+function qualBorda(F) {
+  const P = F.filter(f => f.de !== 'network' && f.acc <= 30).slice(-6); if (!P.length) return null; const la = P.reduce((s, f) => s + f.lat, 0) / P.length, lo = P.reduce((s, f) => s + f.lon, 0) / P.length;
+  return LU.bordas().filter(b => b.ok).map(b => Object.assign(LU.borda(b.ids[0], la, lo), { t: b.t })).filter(b => b.d < b.W + 15).sort((a, b) => a.d - b.d)[0] || null;
+}
+const medeF = f => { const m = MED; m.f = f; m.t = Date.now(); if (f === 1) { const b = qualBorda(m.N.F); m.Z = SN.vigia(LU, b, 0); m.gt = m.t - 6000; m.Z.at = m.t; } medeTela(m.t); };
+// a que distância da borda ela estava no meio minuto que acabou: pelo GPS puro e pela conta que desconta o erro
+function medeLugar(m) {
+  const b = m.Z.b, p = m.Z.p; if (!b) return null; const U = m.N.F.filter(f => f.t > m.t && f.de === m.Z.de).map(f => LU.uv(b, f.lat, f.lon)[0]).sort((x, y) => x - y);
+  return { n: `${b.t}, ${b.n}`, gps: U.length ? U[U.length >> 1] : null, u: p && p.u, p: p && p.p, acc: Math.round((m.N.F[m.N.F.length - 1] || {}).acc || 0), de: m.Z.de };
+}
+function medeTick(now) {
+  const m = MED; if (!m) return; if (!dlg.open) { medeFim(); return; }
+  if (now - m.Z.at > 5000 && now - m.ped > 3000) { m.ped = now; NATIVE.sinais(true); }
+  entrega(m.Z, m, m.N, now, false); if (m.f) SN.olha(m.Z, now, { falta: null, pode: true });
+  if ((m.f === 1 || m.f === 3) && now - m.t >= MEIO * 1000) {
+    const X = m.Z.S.R.filter(x => x.t > m.t && x.t <= m.t + MEIO * 1000 + 1500), g = medeLugar(m);
+    if (m.f === 1) { m.B = X; m.g0 = g; } else { m.g1 = g; m.r = SN.mede(m.Z.S, [X], m.B); if (m.r) conferiu(null, m.r.M); }
+    m.f++; buzz([200]);
+  }
+  medeTela(now);
+}
+function medeTela(now) {
+  const m = MED, R = m.Z.S.R, l = R[R.length - 1], tem = now - m.Z.at < 6000 && now - m.ini > 1000, c = {}; if (l && now - l.t < 6000) for (const k of l.k.keys()) c[k[0]] = (c[k[0]] || 0) + 1;
+  for (const k of 'saw') m.n[k] = k === 's' ? c.s || 0 : Math.max(m.n[k] || 0, c[k] || 0); // antenas e redes não vêm em toda leitura
+  const V = [[m.n.s, 'satélite'], [m.n.a, 'antena'], [m.n.w, 'rede Wi-Fi']].filter(v => v[0]).map(v => v[1] === 'rede Wi-Fi' ? `${v[0]} ${v[0] > 1 ? 'redes' : 'rede'} Wi-Fi` : pl(...v)), vendo = tem && V.length ? `Recebendo ${V.length > 1 ? V.slice(0, -1).join(', ') + ' e ' : ''}${V[V.length - 1]}.` : now - m.ini < 12000 ? 'Ligando os sensores…' : 'O celular não está mandando os sinais. Veja se a localização está ligada e se o Linha Certa pode usar a localização precisa.';
+  const botao = (act, t) => `<p class="pd sm mut" id="mv" style="padding-top:0"></p><div class="bs"><button class="btn p" id="mb" type="button" data-act="${act}">${t}</button></div>`, conta = '<p class="pd"><b id="mc" style="font-size:26px"></b> segundos</p>', p = (t, o) => `<p class="pd"${o ? ' style="padding-top:0"' : ''}>${t}</p>`;
+  if (m.h !== m.f) { // cada parte é desenhada uma vez; o que muda a cada segundo é só o texto, para o toque no botão não se perder
+    m.h = m.f; modal('Teste no terminal', m.f === 0 ? p('Faça isto em um terminal, com o ônibus parado na plataforma e a porta aberta.') + p('Primeiro, fique em pé na plataforma, perto da porta, com o celular na mão.', 1) + botao('medFora', 'Estou na plataforma')
+      : m.f === 1 ? p('Medindo do lado de fora. Pode virar o corpo de um lado para o outro.') + conta
+        : m.f === 2 ? p('Pronto. Agora entre no ônibus, com o celular na mão do mesmo jeito, sente ou fique parado e toque no botão.') + botao('medDentro', 'Estou dentro do ônibus')
+          : m.f === 3 ? p('Medindo do lado de dentro.') + conta : medeFimHTML(m));
+  }
+  const T = (q, t) => { const e = $(q); if (e && e.textContent !== t) e.textContent = t; }; T('#mc', String(Math.max(0, MEIO - Math.round((now - m.t) / 1000)))); T('#mv', vendo); const b = $('#mb'); if (b) b.disabled = !tem;
+}
+function medeFimHTML(m) {
+  const r = m.r, a = m.g0, z = m.g1, D1 = v => Math.round(v), n1 = v => v == null ? '?' : v.toFixed(1).replace('.', ','), N1 = { s: 'Satélites', a: 'Antenas', w: 'Redes Wi-Fi' }, K = ['s', 'a', 'w'].filter(c => r && r.X[c]), linha = (x, y) => `<tr><td>${x}</td><td>${y}</td></tr>`;
+  const denovo = '<button class="btn" type="button" data-act="medir">Fazer de novo</button>';
+  if (!r) return `<p class="pd">O celular não mandou sinais suficientes. Tente de novo em um lugar mais aberto do terminal.</p><div class="bs">${denovo}</div>`;
+  // a mesma nota da viagem, como se o ônibus fosse sair em 2 minutos
+  const nt = SN.nota(r, z && z.p, 2), viu = nt >= SN.LIM && r.n >= 4 && !!(r.X.a || r.X.s), dz = viu ? 'Nesse ônibus, o app perceberia sozinho que você entrou.' : nt >= SN.LIM - 1.2 ? 'Quase. O app ficaria na dúvida e esperaria o ônibus andar ou o botão Entrei.' : 'O app não perceberia. Aqui vale o botão Entrei, ou o GPS quando o ônibus sair.';
+  const passou = !z ? 'sem desenho aqui' : z.p == null ? 'sem GPS' : z.p > .7 ? 'lado do ônibus' : z.p < .3 ? 'lado do embarque' : 'em dúvida', m2 = g => `GPS ${n1(g.gps)} m, conta ${n1(g.u)} m`;
+  m.txt = `Teste do Linha Certa ${NATIVE.version ? NATIVE.version().split(' ')[0] : ''}: ${viu ? 'percebeu' : nt >= SN.LIM - 1.2 ? 'quase' : 'não percebeu'} (nota ${n1(nt)}). Metal ${n1(r.M)}, virada ${n1(r.V)}, ${K.map(c => `${N1[c].toLowerCase()} ${n1(r.X[c].d)} (${r.X[c].n})`).join(', ')}${r.campo == null ? '' : `, campo ${n1(r.campo)}`}. ${a && z ? `Terminal ${a.n}: fora, ${m2(a)}; dentro, ${m2(z)} (${Math.round((z.p || 0) * 100)}%, erro ${z.acc} m, ${z.de}).` : 'Sem plataforma desenhada perto.'}`;
+  return `<p class="pd"><b>${dz}</b></p><table class="med">${linha('Metal: queda de todos', D1(r.M) + ' dB')}${linha('Virada: só do corpo', D1(r.V) + ' dB')}${linha('Linha da plataforma', passou)}${K.map(c => linha(`${N1[c]} (${r.X[c].n})`, D1(r.X[c].d) + ' dB')).join('')}${r.campo == null ? '' : linha('Bússola', D1(r.campo) + ' µT')}</table><p class="pd sm mut">O comum dentro de um ônibus é cair uns 5 dB. A cada 3 dB, o sinal fica com metade da força.</p><div class="bs"><button class="btn p" type="button" data-act="medManda">${ic('share')}Mandar o resultado</button>${denovo}</div>`;
+}
+function medeFim() { MED = null; if (NAV) return; keepAwake(false); try { NATIVE.sinais(false); NATIVE.locStop(); } catch (e) { /* já parou */ } }
 
 // ---------- mapa do guia ----------
 function navMap() {
@@ -2555,9 +2813,9 @@ function navMap() {
   else {
     const m = C.geom(g.p), end = g.b == null ? m.len : g.p.s[g.b];
     navL = addAll(LY.route, road(G.slice(m, NAV.s, end), colM(g.p.L), 8));
-    dots = { p: g.p, from: g.a, to: g.b == null ? undefined : g.b, sMin: NAV.s }; drawDots();
-    const A = C.stop(g.p.st[g.a]); if (NAV.phase === 'wait') LY.marks.addLayer(pin([A.lat, A.lon], 'Espere aqui'));
+    const A = C.stop(g.p.st[g.a]); if (NAV.phase === 'wait') LY.marks.addLayer(pin([A.lat, A.lon], NAV.din ? '' : 'Espere aqui'));
     if (g.b != null) { const B = C.stop(g.p.st[g.b]); LY.marks.addLayer(pin([B.lat, B.lon], 'Desça aqui', 1)); }
+    dots = { p: g.p, from: g.a, to: g.b == null ? undefined : g.b, sMin: NAV.s }; drawDots();
     if (NAV.phase === 'ride') drawMe(null);
   }
   navDraw();
@@ -2570,9 +2828,18 @@ function navDraw() {
   let ll, hd = null;
   if (NAV.phase === 'ride') { ll = NAV.lost && P ? [P.lat, P.lon] : G.pointAt(m, NAV.s); hd = G.headingAt(m, NAV.s); busMark('me', ll, hd, g.p.L); if (meM) { meM.remove(); meM = null; } if (dots) { const n = g.p.s.findIndex(s => s >= NAV.s - 5); if (dots.nx !== n) { dots.nx = n; dots.sMin = NAV.s - 5; drawDots(); } } }
   else if (NAV.phase === 'walk') { ll = P && NAV.d > 35 ? [P.lat, P.lon] : G.pointAt(m, NAV.s); hd = G.headingAt(m, NAV.s + 1); drawMe(ll, hd); }
-  else { const A = C.stop(g.p.st[g.a]); ll = P ? [P.lat, P.lon] : [A.lat, A.lon]; drawMe(ll); }
+  else { const A = C.stop(g.p.st[g.a]); ll = noTerminal() || (P ? [P.lat, P.lon] : [A.lat, A.lon]); drawMe(ll); }
+  if (!follow) return;
   // o Leaflet ignora um zoom pedido no meio de outro: só vale como feito quando mudou mesmo
-  if (follow) { const novo = NAV.z !== NAV.phase, z = !novo ? map.getZoom() : NAV.phase === 'ride' ? 16 : 17.5; center(ll, z, !novo); if (map.getZoom() === z) NAV.z = NAV.phase; }
+  const q = NAV.phase === 'wait' && plataforma(g, ll), k = q ? 'wait' + q.z : NAV.phase, novo = NAV.z !== k, z = !novo ? map.getZoom() : q ? q.z : NAV.phase === 'ride' ? 16 : 17.5;
+  if (novo || !q || map.latLngToContainerPoint(q.ll).distanceTo(meio()) > 40) center(q ? q.ll : ll, z, !novo);
+  if (map.getZoom() === z) NAV.z = k;
+}
+// esperando em uma plataforma: de que perto mostrar, e o meio do mapa, entre a pessoa e o lugar do ônibus. O mapa fica parado, para
+// o tremido do GPS mexer só o ponto azul. null: rua, plataforma sem desenho, ou ela ainda está longe
+function plataforma(g, ll) {
+  const A = C.stop(g.p.st[g.a]), b = LU.borda(A.id, A.lat, A.lon), d = b && b.ok ? G.dist(ll[0], ll[1], A.lat, A.lon) : 1e9, v = NAV.z || '';
+  return d > (v === 'wait19' ? 80 : 60) ? null : { z: d < (v === 'wait20' ? 34 : 22) ? 20 : 19, ll: [(ll[0] + A.lat) / 2, (ll[1] + A.lon) / 2] };
 }
 function stepsOf(g) { const ST = g.r.steps, j = ST.findIndex((x, i) => i && x.s > NAV.s + 4); return { j, nx: j > 0 ? ST[j] : null, cur: ST[(j > 0 ? j : ST.length) - 1] }; }
 const naRua = n => G.inAt(n).replace(/^em /, 'na ');
@@ -2586,7 +2853,7 @@ const btn = (act, t, p, n) => `<button class="btn${p ? ' p' : ''}" type="button"
 function acaoHTML() {
   const g = NAV.I[NAV.i], nx = NAV.I[NAV.i + 1], k = nx && nx.k === 'b' ? names(nx) : [], so = k.length === 1 ? 'no ' + k[0] : 'no ônibus', h = [];
   if (NAV.phase === 'walk') h.push(nx ? btn('arrived', 'Cheguei no ponto', 1) + btn('board', 'Já entrei ' + so) : btn('fim', 'Cheguei', 1));
-  else if (NAV.phase === 'wait') { if (!(g.tw && g.tw.length)) h.push(btn('board', `Entrei no ${g.p.L.n}`, 1)); const o = alvo(); if (o && o.at - Date.now() < 6e5) h.push(btn('missed', `Perdi o das ${clk(o.at)}`)); if (NAV.far > 300 && NAV.dest) h.push(btn('other', 'Refazer o caminho daqui')); }
+  else if (NAV.phase === 'wait') { if (!(g.tw && g.tw.length)) h.push(btn('board', NAV.din ? `Sim, entrei no ${g.p.L.n}` : `Entrei no ${g.p.L.n}`, 1)); if (NAV.din) return `<div class="bs">${h.join('')}${btn('notin', 'Ainda não entrei')}</div>`; const o = alvo(); if (o && o.at - Date.now() < 6e5) h.push(btn('missed', `Perdi o das ${clk(horaDe(o))}`)); if (NAV.far > 300 && NAV.dest) h.push(btn('other', 'Refazer o caminho daqui')); }
   else if (g.b == null) return '';
   else if (NAV.fired.a0) h.push(acaba() ? btn('left', 'Cheguei', 1) : nx.k === 'b' ? btn('left', `Estou esperando o ${orList(k)}`, 1) + btn('board', 'Já entrei ' + so) : btn('left', `Desci do ${g.p.L.n}`, 1));
   else { const B = C.stop(g.p.st[g.b]); h.push(btn('came', E.term(B.i) ? 'Cheguei no ' + esc(D.aqui(B.name)) : acaba() ? 'Cheguei' : `Desci do ${g.p.L.n}`, 1)); }
@@ -2616,11 +2883,11 @@ function navPaint() {
     h += etapas + shareHTML() + `<div class="bs"><a class="btn" target="_blank" rel="noopener" href="${gDir({ lat: G.pointAt(g.r.m, NAV.s)[0], lon: G.pointAt(g.r.m, NAV.s)[1] }, g.to, 'walking')}">${ic('out')}Conferir no Google Maps</a></div>`;
   } else if (NAV.phase === 'wait') {
     const Q = [{ p: g.p, a: g.a, b: g.b }].concat(g.tw || []), v0 = legS(g), T = E.term(g.p.st[g.a]), nm = D.onde(ponto(g, g.a)), far = NAV.far;
-    A = !v0.s.on ? `${ic('alert')}<div><b>O ${esc(v0.p.L.n)} não está rodando</b><span>${esc(v0.p.L.flag ? FLAG[v0.p.L.flag] : firstTxt(v0.p.L))}</span></div>` : far ? `${ic('walk')}<div><b>Volte para o ponto</b><span>Você está a ${fm(far)} dele</span></div>` : NAV.mi && NAV.mi.q ? `${ic('bus')}<div><b>O ${esc(NAV.mi.n)} das ${clk(NAV.mi.at)} já saiu?</b><span>Se você está nele, toque em Entrei</span></div>` : talvez(now) ? `${ic('bus')}<div><b>O ${esc(NAV.bus.n)} ${NAV.bus.at - now < 3e4 ? 'está para sair' : 'sai às ' + clk(NAV.bus.at)}</b><span>Já entrou nele? Toque em Entrei</span></div>` : `${ic('bus')}<div><b>Espere o ${esc(orList(Q.map(z => z.p.L.n)))}</b><span>${Q.length > 1 ? 'O primeiro que passar serve' : 'Letreiro ' + esc(g.p.dest)}</span></div>`;
+    A = !v0.s.on ? `${ic('alert')}<div><b>O ${esc(v0.p.L.n)} não está rodando</b><span>${esc(v0.p.L.flag ? FLAG[v0.p.L.flag] : firstTxt(v0.p.L))}</span></div>` : far ? `${ic('walk')}<div><b>Volte para o ponto</b><span>Você está a ${fm(far)} dele</span></div>` : NAV.din ? `${ic('bus')}<div><b>Parece que você entrou no ${esc(NAV.din.n)}</b><span>${NAV.bus && NAV.bus.at && NAV.bus.at - now > 3e4 ? 'Ele sai às ' + clk(NAV.bus.at) : 'Ele está para sair'}</span></div>` : NAV.mi && NAV.mi.q ? `${ic('bus')}<div><b>O ${esc(NAV.mi.n)} das ${clk(NAV.mi.at)} já saiu?</b><span>Se você está nele, toque em Entrei</span></div>` : talvez(now) ? `${ic('bus')}<div><b>O ${esc(NAV.bus.n)} ${NAV.bus.at - now < 3e4 ? 'está para sair' : 'sai às ' + clk(NAV.bus.at)}</b><span>Já entrou nele? Toque em Entrei</span></div>` : `${ic('bus')}<div><b>Espere o ${esc(orList(Q.map(z => z.p.L.n)))}</b><span>${Q.length > 1 ? 'O primeiro que passar serve' : 'Letreiro ' + esc(g.p.dest)}</span></div>`;
     h = bar(T ? esc(nm.split(', ')[1] || nm) : `Ponto ${C.N.S.id[g.p.st[g.a]]}`, T ? esc(nm.split(', ')[0]) : esc(nm)).replace('<b>', '<b style="font-size:21px">') + (v0.s.on ? platNote(g.p, g.a) : '') +
       (!v0.s.on ? `<div style="padding-top:8px">${firstHTML(v0.p, g.p.st[g.a])}</div><div class="bs"><button class="btn p" type="button" data-act="other">${ic('bus')}Ver outros ônibus</button></div>` : Q.length > 1 ? Q.map(z => { const e = eta(z.p, z.a), m = e && e.mins && e.mins.find(y => goodFor(y, z.p, z.b)); return `<button class="row" type="button" data-act="board" data-n="${esc(z.p.L.n)}">${plate(z.p.L)}<span class="t"><span class="nm">Letreiro ${esc(z.p.dest)}</span><span class="s">${m ? (m.ap ? 'Pela tabela' : 'Ao vivo') : LIVE && e && e.none ? 'Sem previsão agora' : esc(brief(z.p.L))}</span></span><span class="e">${m ? `<b>${m.min < 1 ? 'Agora' : Math.round(m.min) + ' min'}</b>` : ''}<span class="go">Entrei</span></span></button>`; }).join('') + `<p class="pd sm" id="bnote"${busNote() ? '' : ' hidden'}>${esc(busNote())}</p>`
         : nextHTML(g, null) + (LIVE ? '' : `<p class="pd sm" style="padding-top:0">${esc(stText(g.p.L)[1])}. ${esc(stText(g.p.L)[2])}</p>`)) +
-      acaoHTML() + goalHTML() + offAhead() + simHTML() + `<p class="pd sm mut" style="padding-top:0">Quando o ônibus sair com você dentro, o app percebe sozinho. Com ele parado no ponto, toque em Entrei.</p>` + etapas + shareHTML();
+      acaoHTML() + goalHTML() + offAhead() + simHTML() + `<p class="pd sm mut" style="padding-top:0">${NAV.din ? 'O app percebeu pelos sinais que o metal do ônibus tampa e pela sua posição na plataforma. Se errou, toque em Ainda não entrei.' : ESP ? 'Se você entrar com o ônibus ainda parado, o app tenta perceber. Se ele não disser nada, toque em Entrei. Quando o ônibus sai, ele percebe pela posição.' : 'Quando o ônibus sair com você dentro, o app percebe sozinho. Com ele parado no ponto, toque em Entrei.'}</p>` + etapas + shareHTML();
   } else {
     const [n, kN] = E.faltam(g, NAV.s), nm = D.aqui(ponto(g, g.b)), rem = Math.max(0, g.p.s[g.b] - NAV.s), done = NAV.fired.a0, st = E.situacao(NAV, now), z = NAV.prev[NAV.i], nb = nx && nx.k === 'b' ? nx : null, so = !done && acaba() && NAV.eta; // so: o destino é o próprio lugar de descer, e uma hora só basta
     al = done || n === 1;
@@ -2633,7 +2900,7 @@ function navPaint() {
   }
   q.className = al ? 'al' : ''; if (q.dataset.h !== A) { q.innerHTML = A; q.dataset.h = A; }
   // notificação da viagem: o que está no alto da tela e a hora de chegada
-  const nt = ($('b', q) || {}).textContent || '', b = NAV.bus, nx1 = [NAV.phase === 'wait' && b && b.i === NAV.i && b.at ? `Passa às ${clk(b.at)}` : '', NAV.eta ? `Chega ${G.inAt(goalName())} às ${clk(NAV.eta)}` : goalName() ? 'Até ' + goalName() : ''].filter(Boolean).join('. ');
+  const nt = ($('b', q) || {}).textContent || '', b = NAV.bus, nx1 = [NAV.phase === 'wait' && b && b.i === NAV.i && b.at ? `${NAV.din ? 'Sai' : 'Passa'} às ${clk(b.at)}` : '', NAV.eta ? `Chega ${G.inAt(goalName())} às ${clk(NAV.eta)}` : goalName() ? 'Até ' + goalName() : ''].filter(Boolean).join('. ');
   const no = nt + nx1 + bota().join(); if (NAV.note !== no) { NAV.note = no; tripNote(nt, nx1); }
   if (NAV.html !== h) { NAV.html = h; const a = document.activeElement, act = a && a.dataset && a.dataset.act; show(h, !NAV.top); NAV.top = false; if (act) { const b1 = $(`#body [data-act="${act}"]`); if (b1) b1.focus({ preventScroll: true }); } }
 }
@@ -2671,7 +2938,7 @@ function navTick() {
   const now = tickAt = Date.now(), i = NAV.i, ph = NAV.phase;
   for (const e of NAV.sim ? simula(now) : E.bate(NAV, now)) { acontece(e, now); if (!NAV) return; }
   if (NAV.phase === 'walk' && NAV.i === i && ph === 'walk') { const x = stepsOf(NAV.I[i]); if (x.nx && x.nx.s - NAV.s < 32 && NAV.said !== x.j) { NAV.said = x.j; buzz([120]); if (S.aviso === 'voz') speak(TURN[x.nx.turn] + (x.nx.name ? ' ' + naRua(x.nx.name) : '')); } }
-  tickEta(); dizFicou(); dizVem(now); if (!document.hidden) navDraw(); navPaint();
+  tickEta(); parece(now); dizFicou(); dizVem(now); if (!document.hidden) navDraw(); navPaint();
   if (now - NAV.sv > 15000) saveNav(); // se o app fechar, volta de onde estava
 }
 function unboard() { const j = NAV.i; NAV.H = NAV.H.filter(h => !(h.i === j && 'esod'.includes(h.c))); NAV.hv++; NAV.un = NAV.nt = null; NAV.hold[j] = Date.now() + 24e4; dropBus('me'); enter(j, 'wait', { hand: true }); }
@@ -2714,8 +2981,9 @@ function board(t) {
   const entra = () => {
     if (q.b == null) { chooseStop(q.p, q.a + 1, 'Onde você vai descer?', k => { q.b = k; entra(); }); return; }
     const now = Date.now(), de = NAV.I[NAV.i], sai = NAV.tg && NAV.tg.i === j ? NAV.tg.at : null;
-    muda('', `Você entrou no ${q.p.L.n}.`, 'Desfazer', () => { naoPerdeu(j, now); if (off) anota('d', NAV.tA || now, de.p.L.n, ponto(de, de.b)); if (q !== g) toLineLeg(g, q.p.L.n); E.vai(NAV, j, 'ride', { hand: true }); NAV.sai = sai; anota('e', now, g.p.L.n, ponto(g, g.a)); });
-    buzz([120]);
+    const d = NAV.din, q0 = queda(); if (d || q0 != null) conferiu(d ? true : null, q0);
+    muda('', `Você entrou no ${q.p.L.n}.`, 'Desfazer', () => { naoPerdeu(j, now); if (off) anota('d', NAV.tA || now, de.p.L.n, ponto(de, de.b)); if (q !== g) toLineLeg(g, q.p.L.n); E.vai(NAV, j, 'ride', { hand: true }); NAV.sai = sai; anota('e', d ? d.t : now, g.p.L.n, ponto(g, g.a)); });
+    if (d) NAV.un.cf = 1; buzz([120]);
   };
   if (!NAV.sim) {
     const s = service(q.p, q.a), A = C.stop(q.p.st[q.a]), d = longe(A, 350), P = pos();
@@ -2728,15 +2996,21 @@ function board(t) {
 function swapLine(t) { const g = NAV.I[NAV.i], n = t.dataset.n, ll = G.pointAt(C.geom(g.p), NAV.s), h = NAV.H.filter(x => x.c === 'e' && x.i === NAV.i).pop(); toLineLeg(g, n); if (h) h.a = n; NAV.hv++; NAV.hand = true; NAV.nt = NAV.un = null; dropBus('me'); const q = G.project(C.geom(g.p), ll[0], ll[1]); NAV.s = NAV.sg = Math.max(g.p.s[g.a], q ? q.s : 0); NAV.se = null; NAV.b0 = { t: Date.now(), s: NAV.s }; NAV.eta = null; tickEta(); navMap(); navPaint(); saveNav(); }
 // posição nova: uma pouco precisa não toma o lugar de uma boa recente
 let gErr = 0; // último erro do GPS: 1 bloqueado, 2 sem sinal, 3 demorou
-function setFix(lat, lon, acc) { const now = Date.now(); gErr = 0; if (NAV && !NAV.sim && acc <= 120 && !E.posicao(NAV, { t: now, lat, lon, acc })) return; if (FIX && acc > 80 && FIX.acc < acc && now - FIX.at < 15000) return; FIX = { lat, lon, acc, at: now }; }
+// de: de onde veio (app 1.8.1 em diante): gps, fused (o Android juntando tudo) ou network (Wi-Fi e antenas), que só vale quando falta melhor
+function setFix(lat, lon, acc, de) {
+  const now = Date.now(); gErr = 0; if (de === 'network' && FIX && FIX.acc < acc && now - FIX.at < 8000) return;
+  if (NAV && !NAV.sim && acc <= 120 && !E.posicao(NAV, { t: now, lat, lon, acc, de })) return;
+  if (FIX && acc > 80 && FIX.acc < acc && now - FIX.at < 15000) return;
+  FIX = { lat, lon, acc, at: now };
+}
 // Passos: a página lê o sensor de movimento com a tela acesa. No app, da versão 1.7 em diante, o serviço da viagem lê também com
 // a tela apagada e manda uns 2 segundos por vez: a hora da primeira leitura e uma leitura a cada 50 ms, em centésimos de m/s²
 let movAt = 0, movOff = null;
 const onMov = ev => { const a = ev.accelerationIncludingGravity, now = Date.now(); if (NAV && a && a.x != null && now - movAt > 4000) E.sente(NAV, now, Math.hypot(a.x, a.y, a.z)); };
 window.lcMov = (t0, csv) => {
-  if (!NAV) return; const v = String(csv).split(','), now = Date.now(), fim = t0 + v.length * 50; movAt = now;
+  const N = NAV || (MED && MED.N); if (!N) return; const v = String(csv).split(','), now = Date.now(), fim = t0 + v.length * 50; movAt = now;
   if (movOff == null || Math.abs(fim + movOff - now) > 3000) movOff = now - fim;
-  v.forEach((x, k) => { if (x) E.sente(NAV, t0 + movOff + k * 50, x / 100); });
+  v.forEach((x, k) => { if (x) E.sente(N, t0 + movOff + k * 50, x / 100); });
 };
 function gpsOn() { // só durante o guia, para não gastar bateria
   if (gw != null || IN_CLAUDE) return;
@@ -2745,8 +3019,11 @@ function gpsOn() { // só durante o guia, para não gastar bateria
   // no app do celular, um serviço também manda a posição: o guia, os avisos e o link continuam com a tela apagada
   if (NATIVE && NATIVE.locStart) { try { NATIVE.locStart(); } catch (e) { /* fica só com o GPS da tela */ } }
 }
-function gpsOff() { if (NATIVE && NATIVE.locStop) { try { NATIVE.locStop(); } catch (e) { /* já parou */ } } if (gw != null) navigator.geolocation.clearWatch(gw); gw = null; FIX = null; window.removeEventListener('devicemotion', onMov); movOff = null; }
-window.lcFix = (lat, lon, acc) => { if (!NAV) return; setFix(lat, lon, acc || 30); if (Date.now() - tickAt > 2500) beat(); };
+function gpsOff() { ESP = null; if (NATIVE && NATIVE.locStop) { try { NATIVE.locStop(); } catch (e) { /* já parou */ } } if (gw != null) navigator.geolocation.clearWatch(gw); gw = null; FIX = null; window.removeEventListener('devicemotion', onMov); movOff = null; }
+window.lcFix = (lat, lon, acc, de) => {
+  if (MED) MED.N.F = MED.N.F.concat({ t: Date.now(), lat, lon, acc: acc || 30, de }).slice(-90);
+  if (NAV) { setFix(lat, lon, acc || 30, de); if (Date.now() - tickAt > 2500) beat(); }
+};
 let gpsAt = 0;
 function gpsRefresh() { // ao abrir ou voltar para o app, confere se a pessoa mudou de lugar
   if (IN_CLAUDE || NAV || !S.me || S.me.src !== 'gps' || !navigator.geolocation || Date.now() - gpsAt < 60000) return;
@@ -2763,6 +3040,7 @@ function warn(title, text, vib, voice) { buzz(vib); tripNote(title, text, true);
 // o botão da notificação (app 1.7 em diante): a mesma resposta do botão da tela, sem abrir o app. [código, texto]
 function bota() {
   const g = NAV && !NAV.sim && NAV.I[NAV.i]; if (!g || g.k !== 'b') return ['', ''];
+  if (NAV.din) return ['notin', 'Ainda não entrei'];
   if (NAV.phase === 'wait' && !NAV.far && legS(g).s.on) { const n = NAV.bus && NAV.bus.i === NAV.i ? NAV.bus.n : g.p.L.n; return ['board:' + n, 'Entrei no ' + n]; }
   return NAV.phase === 'ride' && NAV.fired.a0 && !NAV.fired.over ? ['left', 'Desci do ' + g.p.L.n] : ['', ''];
 }
@@ -2838,8 +3116,8 @@ function shareSend() {
 }
 // o que vai no link, e a lista de etapas desta tela: onde a pessoa está, o que já aconteceu e a hora do que falta (diario.js)
 function snapShare() {
-  const now = Date.now(), g = NAV.I[NAV.i], P = pos(), m = g.k === 'w' ? g.r.m : C.geom(g.p), rd = NAV.phase === 'ride', A = g.k === 'b' && C.stop(g.p.st[g.a]), b = NAV.bus, q = E.situacao(NAV, now) || (talvez(now) ? ['saida', b.at - 6e5] : null), min = v => v == null ? null : Math.floor(v / 6e4);
-  const ll = NAV.phase === 'wait' ? (P ? [P.lat, P.lon] : [A.lat, A.lon]) : P && NAV.d > (rd ? 120 : 35) ? [P.lat, P.lon] : G.pointAt(m, NAV.s);
+  const now = Date.now(), g = NAV.I[NAV.i], P = pos(), m = g.k === 'w' ? g.r.m : C.geom(g.p), rd = NAV.phase === 'ride', A = g.k === 'b' && C.stop(g.p.st[g.a]), b = NAV.bus, q = NAV.din ? ['dentro', NAV.din.t] : E.situacao(NAV, now) || (talvez(now) ? ['saida', b.at - 6e5] : null), min = v => v == null ? null : Math.floor(v / 6e4);
+  const ll = NAV.phase === 'wait' ? noTerminal() || (P ? [P.lat, P.lon] : [A.lat, A.lon]) : P && NAV.d > (rd ? 120 : 35) ? [P.lat, P.lon] : G.pointAt(m, NAV.s);
   return { v: 2, t: now, st: rd && NAV.fired.a0 ? 'off' : NAV.phase, nm: S.nome || '', la: fix6(ll[0]), lo: fix6(ll[1]), hd: Math.round(G.headingAt(m, NAV.s)), eta: NAV.eta ? Math.round(NAV.eta) : null, e0: min(NAV.eta0), i: NAV.i, left: rd && g.b != null ? E.faltam(g, NAV.s)[0] : null, sim: NAV.sim ? 1 : 0, gps: P ? 1 : 0,
     H: diario(), P: NAV.I.slice(NAV.i).map((_, k) => (NAV.prev[NAV.i + k] || [null, null]).map(min)),
     B: rd ? (q && q[0] === 'saindo' && NAV.sai > now ? [min(NAV.sai), 1] : null) : b && b.at && b.i <= NAV.i + 1 ? [min(b.at), b.live ? 1 : 0] : null, q: q ? [q[0], Math.round(q[1] / 1000)] : null };
@@ -2989,7 +3267,8 @@ function cfgModal() {
   const o = (n, v, c, t) => `<label class="opt"><span>${t}</span><input type="radio" name="${n}" value="${v}"${c ? ' checked' : ''}></label>`;
   modal('Ajustes', `<div class="hd">Aviso de descer</div>${o('av', 'txt', S.aviso === 'txt', 'Só escrito')}${o('av', 'voz', S.aviso === 'voz', 'Escrito e com voz')}${CANVIB ? `<label class="opt"><span>Vibrar nos dois pontos antes e na hora de descer</span><input type="checkbox" id="cv"${S.vib ? ' checked' : ''}></label>` : ''}<div class="bs" style="padding-top:12px"><button class="btn" type="button" data-act="test">Testar o aviso</button></div>
     <div class="hd">Seu nome no link da viagem</div><div class="pd" style="padding-top:0"><input class="fld" id="cn" maxlength="24" placeholder="Seu nome" aria-label="Seu nome no link" value="${esc(S.nome || '')}"></div>${installHTML()}
-    ${NATIVE && NATIVE.version ? `<div class="hd">Versão ${esc(NATIVE.version().split(' ')[0])}</div><div class="bs" style="padding-top:0"><button class="btn" type="button" data-act="upLook">Procurar atualização</button></div>` : ''}<div class="hd">Sobre os dados</div><p class="pd sm" style="padding-top:0">${C.N.L.length} linhas e ${C.N.S.n.toLocaleString('pt-BR')} pontos do site da RMTC, baixados em ${C.N.v.split('-').reverse().join('/')}. A previsão ao vivo vem da página de cada ponto no site da RMTC, e a posição do ônibus no mapa é calculada por essa previsão. Setores, ruas e estabelecimentos do IBGE (Censo 2022), da Overture Maps (dezembro de 2026) e do OpenStreetMap. A RMTC não informa placa, motorista, ar-condicionado nem se o ônibus é elétrico. O Linha Certa não é um serviço da RMTC.</p>${LIVE ? '<div class="bs"><button class="btn" type="button" data-act="diag">Testar a conexão com a RMTC</button></div><div id="dg"></div>' : '<p class="pd sm mut">Aqui dentro do Claude o app não acessa a internet: a previsão ao vivo e o GPS funcionam no app do celular.</p>'}`);
+    ${SN && NATIVE && NATIVE.sinais && !NAV ? `<div class="hd">Entrar com o ônibus parado</div><p class="pd sm" style="padding-top:0">Enquanto você espera em um terminal, o app compara a força dos sinais em volta (satélites, antenas e Wi-Fi) para tentar perceber quando você entra. Ele só mede a força, não se conecta a nada, e isso não sai do celular.${feitoTxt()}</p><div class="bs" style="padding-top:0"><button class="btn" type="button" data-act="medir">Fazer um teste no terminal</button></div>` : ''}
+    ${NATIVE && NATIVE.version ? `<div class="hd">Versão ${esc(NATIVE.version().split(' ')[0])}</div><div class="bs" style="padding-top:0"><button class="btn" type="button" data-act="upLook">Procurar atualização</button></div>` : ''}<div class="hd">Sobre os dados</div><p class="pd sm" style="padding-top:0">${C.N.L.length} linhas e ${C.N.S.n.toLocaleString('pt-BR')} pontos do site da RMTC, baixados em ${C.N.v.split('-').reverse().join('/')}. A previsão ao vivo vem da página de cada ponto no site da RMTC, e a posição do ônibus no mapa é calculada por essa previsão. Setores, ruas e estabelecimentos do IBGE (Censo 2022), da Overture Maps (dezembro de 2026) e do OpenStreetMap. Plataformas dos terminais desenhadas sobre imagens da Esri e o OpenStreetMap. A RMTC não informa placa, motorista, ar-condicionado nem se o ônibus é elétrico. O Linha Certa não é um serviço da RMTC.</p>${LIVE ? '<div class="bs"><button class="btn" type="button" data-act="diag">Testar a conexão com a RMTC</button></div><div id="dg"></div>' : '<p class="pd sm mut">Aqui dentro do Claude o app não acessa a internet: a previsão ao vivo e o GPS funcionam no app do celular.</p>'}`);
 }
 async function diag() { const e = $('#dg'); if (!e) return; e.innerHTML = '<p class="pd sm">Testando…</p>'; let h; try { const v = await RT.stopTimes('30212', true); h = `<p class="pd sm ok">Funcionou: a RMTC mandou ${v.rows.length} ${v.rows.length === 1 ? 'previsão' : 'previsões'} para o ponto 30212, no Terminal Cruzeiro.</p>`; } catch (x) { h = `<p class="pd sm bad">Não funcionou: ${esc(x.message)}.</p>`; } if ($('#dg')) $('#dg').innerHTML = h; }
 
@@ -3046,7 +3325,7 @@ const ACT = {
   retry: () => { TM.clear(); NB.at = 0; if (NAV) askLegs(); else if (S.view === 'line') { if (S.k != null) askK(S.L.p[S.d], S.k); } else if (S.view === 'stop') ask(S.i); paintTimes(); },
   olho: () => openUrl('https://www.rmtcgoiania.com.br/olho-no-onibus'),
   traffic: () => { const c = map.getCenter(); openUrl(`https://www.google.com/maps/@?api=1&map_action=map&center=${fix6(c.lat)}%2C${fix6(c.lng)}&zoom=${Math.max(12, Math.min(16, Math.round(map.getZoom())))}&layer=traffic`); },
-  recenter: () => { follow = true; NAV.z = ''; navDraw(); fabs(); }, endAsk, endOk: () => { dlg.close(); finish('arrived'); }, endNo: () => { dlg.close(); finish('cancelled'); }, arrived: chegueiPonto, came: chegueiDescer, left: desci, missed: perdi, undo: desfaz, steps: etapasModal, jump: t => pula(+t.dataset.i, t.dataset.ph), fim: () => finish('arrived'), board, swapLine,
+  recenter: () => { follow = true; NAV.z = ''; navDraw(); fabs(); }, endAsk, endOk: () => { dlg.close(); finish('arrived'); }, endNo: () => { dlg.close(); finish('cancelled'); }, arrived: chegueiPonto, came: chegueiDescer, left: desci, missed: perdi, notin: naoEntrei, medir, medFora: () => medeF(1), medDentro: () => medeF(3), medManda: () => sendText(MED.txt), undo: desfaz, steps: etapasModal, jump: t => pula(+t.dataset.i, t.dataset.ph), fim: () => finish('arrived'), board, swapLine,
   sim: () => { if (NAV.sim) { NAV.sim = NAV.simUser = false; NAV.simp = null; } else { NAV.simUser = true; simOn(); } navPaint(); },
   shNow: t => { dlg.close(); const g = NAV && NAV.I[NAV.i]; sendText(`Tô ${NAV && NAV.phase === 'ride' ? 'no ônibus ' + g.p.L.n : 'aqui'} agora: https://www.google.com/maps/search/?api=1&query=${t.dataset.p.replace(',', '%2C')}`); },
   sendGo: () => { dlg.close(); navigator.share({ text: SEND }).catch(() => { /* fechou */ }); }, sendCopy: () => navigator.clipboard.writeText(SEND).then(() => { dlg.close(); toast('Mensagem copiada. Agora é só colar na conversa.'); }, () => toast('Não consegui copiar. Selecione o texto e copie.')),
@@ -3086,7 +3365,7 @@ new MutationObserver(themed).observe(document.documentElement, { attributes: tru
 let tk = 0, bt = 0;
 // uma batida por segundo; com a tela apagada quem bate é a posição do GPS (lcFix)
 function beat() {
-  tk++;
+  tk++; if (MED) medeTick(Date.now());
   if (NAV) { navTick(); if (S.share) publish(false); if (NAV && Date.now() - bt > 24e3) { bt = Date.now(); askLegs(); trackBus(); } return; }
   if (document.hidden || S.q || S.pickFor || S.pickQ || S.viaQ) return;
   if (S.view === 'line') { if (tk % 25 === 0 && !S.far) { const p = S.L.p[S.d], to = S.lto[S.L.n + S.d]; if (S.k != null) askK(p, S.k); if (to != null) askK(p, to); } if (tk % 25 === 0 && S.far && PLL) PLL.r.opts.forEach(askFirst); if (tk % 10 === 0) { paintTimes(); trackBus(); } }
@@ -3109,7 +3388,7 @@ function loadEst() { if (!estP) estP = js(SITE ? SITE.est : 'estab.js').then(() 
   if (NATIVE && NATIVE.ready) try { NATIVE.ready(); } catch (e) { /* app antigo */ }
   try {
     if (SITE) { C.setMap(await SITE.map(mapNews)); if (S.me) SITE.near(S.me.lat, S.me.lon); } else { await js('mapa.js'); C.setMap(window.LCMAPA); }
-    base = window.LCBASE.make(L, isDark() ? 'dark' : 'light').addTo(map); WR.clear(); PL = null;
+    base = window.LCBASE.make(L, isDark() ? 'dark' : 'light', ocupa()).addTo(map); WR.clear(); PL = null;
     if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('600 12px Overpass'), document.fonts.load('700 16px Overpass')]).then(() => base.labels()).catch(() => { /* usa a letra do sistema */ });
     S.share = store.get('share', null); if (S.share && !S.share.own) { S.share = null; store.set('share', null); } // link do app 1.5
     if (!restoreNav()) { if (S.share) shareEnd('ended'); if (!S.q && !S.pickQ && S.view !== 'home') route(); }

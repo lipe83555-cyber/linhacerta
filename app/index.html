@@ -29,8 +29,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Linha Certa">
 <link rel="stylesheet" href="/app/estilo.e1ce65e76d.css">
-<script defer src="/app/rede.b4aa6f652b.js"></script>
-<script defer src="/app/app.a432e73dcb.js"></script>
+<script defer src="/app/rede.3c74958052.js"></script>
+<script defer src="/app/app.71b6315e01.js"></script>
 <style>
 :root{color-scheme:light;--bg:#fff;--bg2:#f1f2f0;--ink:#1b1e22;--mut:#5d646c;--hair:#e1e3e0;--act:#1f4e9e;--on:#fff;--walk:#1a6fe0;--ok:#0c7a48;--bad:#b4231f;--warn:#9a5b00;--sun:#ffb81c;--sign:#17191c;--sh:46vh;--map:#eff0ec}
 @supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1d22);--bg2:light-dark(#f1f2f0,#262a30);--ink:light-dark(#1b1e22,#eef0f2);--mut:light-dark(#5d646c,#a0a8b1);--hair:light-dark(#e1e3e0,#30353c);--act:light-dark(#1f4e9e,#8fb4f5);--on:light-dark(#fff,#10203c);--walk:light-dark(#1a6fe0,#5b9dff);--ok:light-dark(#0c7a48,#5cc793);--bad:light-dark(#b4231f,#ff8f88);--warn:light-dark(#9a5b00,#f0b45a);--sign:light-dark(#17191c,#0c0d0f);--map:light-dark(#eff0ec,#1b1f25)}}
@@ -118,7 +118,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:8px 0;bor
 
 /* guia */
 #guide{position:fixed;z-index:32;left:10px;right:10px;top:max(10px,env(safe-area-inset-top));background:var(--sign);color:#fff;border-radius:10px;padding:14px 16px 11px;display:flex;gap:14px;align-items:center;box-shadow:0 4px 16px rgba(10,12,16,.35)}
-#guide .ic{width:40px;height:40px;stroke-width:2.1;color:var(--sun)}#guide b{display:block;font-size:22px;line-height:1.12}#guide span{display:block;font-size:15px;color:#c9cdd2;margin-top:3px;line-height:1.25}
+#guide .ic{width:40px;height:40px;stroke-width:2.1;color:var(--sun)}#guide b{display:block;font-size:22px;line-height:1.12;text-wrap:balance}#guide span{display:block;font-size:15px;color:#c9cdd2;margin-top:3px;line-height:1.25}
 #guide.al{background:var(--sun);color:#17191c}#guide.al .ic,#guide.al span{color:#17191c}
 .bar{display:flex;align-items:center;gap:8px;padding:2px 16px 10px}.bar .m{flex:1;line-height:1.2}.bar .m b{display:block;font-size:25px;font-weight:800}.bar .m span{color:var(--mut);font-size:14px}
 .simt{display:flex;align-items:center;gap:10px;margin:0 16px 10px;padding:8px 12px 6px;background:var(--bg2);border-radius:6px;font-size:14px}.simt b{flex:1}.simt button{font-weight:700;color:var(--act)}
@@ -139,6 +139,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:8px 0;bor
 .bus2.dim{opacity:.5}.zlo .bus2 .rot{width:13px;height:29px}.zlo .bus2 .bn{display:none}
 .me{width:20px;height:20px;border-radius:50%;background:#1a6fe0;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)}
 .me.go::before{content:"";position:absolute;inset:-14px;background:conic-gradient(from -32deg,rgba(26,111,224,.42) 64deg,transparent 0);border-radius:50%;-webkit-mask:radial-gradient(circle,transparent 10px,#000 11px);mask:radial-gradient(circle,transparent 10px,#000 11px);transform:rotate(var(--h,0deg))}
+.zn span{position:absolute;transform:translate(-50%,-50%) rotate(var(--a));font:700 11.5px/1 Overpass,sans-serif;padding-top:2px;white-space:nowrap;color:light-dark(#17396f,#cfe0ff);text-shadow:0 0 2px var(--map),0 0 2px var(--map)}.zn.o span{font-size:9.5px;color:light-dark(#4a3200,#ffe2a0);text-shadow:none}.zn.g span{font-size:13px}.zn.g.o span{font-size:12px}
+.btn:disabled{opacity:.45}
+.med{width:calc(100% - 32px);margin:0 16px 10px;border-collapse:collapse}.med td{padding:9px 0 7px;border-bottom:1px solid var(--hair)}.med td+td{text-align:right;font-weight:700;white-space:nowrap}
 .pt{position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:grid;justify-items:center;white-space:nowrap}
 .pt .bx{background:#ffb81c;color:#17191c;border:2.5px solid #17191c;border-radius:7px;width:36px;height:36px;display:grid;place-items:center}.pt .bx .ic{stroke-width:2.2}
 .pt i{width:3px;height:14px;background:#17191c}.pt i::after{content:"";position:absolute;bottom:-3px;left:calc(50% - 5px);width:10px;height:5px;border-radius:50%;background:rgba(0,0,0,.3)}
