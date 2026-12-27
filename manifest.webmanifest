@@ -1,7 +1,7 @@
 {
  "id": "/app",
- "name": "Linha Certa",
- "short_name": "Linha Certa",
+ "name": "Linha ✓",
+ "short_name": "Linha ✓",
  "description": "Digite o número da linha e veja o ponto mais perto, a que horas o ônibus passa, quais linhas pegar e onde descer. Todas as linhas da Grande Goiânia.",
  "lang": "pt-BR",
  "start_url": "/app",
@@ -15,17 +15,17 @@
  ],
  "icons": [
   {
-   "src": "/app/icone-192.png",
+   "src": "/app/icone-192.c4500cfe6a.png",
    "sizes": "192x192",
    "type": "image/png"
   },
   {
-   "src": "/app/icone-512.png",
+   "src": "/app/icone-512.9cab077810.png",
    "sizes": "512x512",
    "type": "image/png"
   },
   {
-   "src": "/app/icone-mascara.png",
+   "src": "/app/icone-mascara.7f5d01179d.png",
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "maskable"
@@ -37,7 +37,7 @@
    "url": "/app#linhas",
    "icons": [
     {
-     "src": "/app/icone-192.png",
+     "src": "/app/icone-192.c4500cfe6a.png",
      "sizes": "192x192"
     }
    ]

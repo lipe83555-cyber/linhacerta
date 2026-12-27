@@ -1,32 +1,34 @@
-/* Linha Certa — service worker do site inteiro. Faz duas coisas:
+/* Linha ✓ — service worker do site inteiro. Faz duas coisas:
    1) o app (/app) abre rápido e também sem internet: os arquivos dele e as ruas já vistas ficam no aparelho;
    2) a página de uma viagem consegue mostrar a notificação de chegada.
    Quem só abre o link de uma viagem não baixa o app: ele só é guardado quando a página do app pede. */
 'use strict';
-const APP = 'linha-certa-app-4900b2e2c3', MAPA = 'linha-certa-mapa-41836d6d16';
+const APP = 'linha-certa-app-b1f691140c', MAPA = 'linha-certa-mapa-41836d6d16';
 const FILES = [
  "/app/estilo.e1ce65e76d.css",
  "/app/rede.3c74958052.js",
  "/app/lugares.e177b6e684.js",
- "/app/app.85d137d8bd.js",
+ "/app/app.81b4a7a322.js",
  "/app/maplibre-gl.c3d5cc52aa.js",
  "/app/overpass-400.f835f9c7e1.woff2",
  "/app/overpass-600.34c3c4df94.woff2",
  "/app/overpass-700.6a855eb539.woff2",
  "/app/overpass-800.8f91d294b3.woff2",
- "/app/icone-192.png",
- "/app/icone-aba.png",
+ "/app/icone-192.c4500cfe6a.png",
+ "/app/icone-aba.6fe30d84b8.png",
  "/manifest.webmanifest"
 ];
 const mine = k => k.startsWith('linha-certa-');
+const SOMA = /\.[0-9a-f]{10}\.\w+$/; // o nome leva a soma do conteúdo: mesmo nome, mesmo arquivo
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  // versão nova: aproveita o que não mudou (o nome do arquivo leva a soma do conteúdo) e apaga o resto
+  // versão nova: aproveita o que não mudou e apaga o resto. Sem soma no nome (o manifesto) não dá para saber se mudou: esse vem de novo da
+  // internet. Copiar pelo nome deixou o ícone amarelo antigo na aba de quem já conhecia o site
   const olds = (await caches.keys()).filter(k => mine(k) && k !== APP && k !== MAPA);
   if (olds.length) {
     const c = await caches.open(APP);
-    for (const k of olds) { const o = await caches.open(k); for (const f of FILES) if (!(await c.match(f))) { const r = await o.match(f); if (r) await c.put(f, r); } }
+    for (const k of olds) { const o = await caches.open(k); for (const f of FILES) if (SOMA.test(f) && !(await c.match(f))) { const r = await o.match(f); if (r) await c.put(f, r); } }
     await Promise.all(olds.map(k => caches.delete(k)));
   }
   await self.clients.claim();
