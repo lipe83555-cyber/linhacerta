@@ -3,12 +3,13 @@
    2) a página de uma viagem consegue mostrar a notificação de chegada.
    Quem só abre o link de uma viagem não baixa o app: ele só é guardado quando a página do app pede. */
 'use strict';
-const APP = 'linha-certa-app-778dc79941', MAPA = 'linha-certa-mapa-879063368f';
+const APP = 'linha-certa-app-4900b2e2c3', MAPA = 'linha-certa-mapa-41836d6d16';
 const FILES = [
  "/app/estilo.e1ce65e76d.css",
  "/app/rede.3c74958052.js",
  "/app/lugares.e177b6e684.js",
- "/app/app.71b6315e01.js",
+ "/app/app.85d137d8bd.js",
+ "/app/maplibre-gl.c3d5cc52aa.js",
  "/app/overpass-400.f835f9c7e1.woff2",
  "/app/overpass-600.34c3c4df94.woff2",
  "/app/overpass-700.6a855eb539.woff2",
@@ -65,7 +66,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;
   if (e.request.mode === 'navigate') { if (u.pathname === '/app') e.respondWith(home(e)); else if (/^\/((linhas|terminais)|(linha|terminal)\/[\w-]+)?$/.test(u.pathname)) e.respondWith(page(e, u.pathname)); return; }
-  if (/^\/app\/.+\.(js|css|woff2)$/.test(u.pathname) || FILES.includes(u.pathname)) e.respondWith(keep(e, APP)); else if (u.pathname.startsWith('/mapa/')) e.respondWith(keep(e, MAPA));
+  if (u.pathname.startsWith('/mapa/') || /^\/app\/m-[\w-]+\.[0-9a-f]{10}\.gz$/.test(u.pathname)) e.respondWith(keep(e, MAPA)); // ruas para andar a pé e blocos do mapa colorido
+  else if (/^\/app\/.+\.(js|css|woff2)$/.test(u.pathname) || FILES.includes(u.pathname)) e.respondWith(keep(e, APP));
 });
 
 // toque na notificação de chegada: volta para a página da viagem
