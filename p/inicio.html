@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Linha Certa: ônibus de Goiânia e região</title>
+<meta name="description" content="Digite o número do ônibus e veja o ponto mais perto, a que horas ele passa, quais linhas pegar e onde descer. As 323 linhas da Grande Goiânia.">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://linhacerta.pages.dev/">
+<meta property="og:title" content="Linha Certa">
+<meta property="og:description" content="Digite o número do ônibus e veja o ponto mais perto, a que horas ele passa, quais linhas pegar e onde descer. As 323 linhas da Grande Goiânia.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://linhacerta.pages.dev/">
+<meta property="og:site_name" content="Linha Certa">
+<meta property="og:image" content="https://linhacerta.pages.dev/previa.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" sizes="48x48" href="/app/icone-aba.png">
+<link rel="apple-touch-icon" href="/app/icone-apple.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/app/overpass-800.8f91d294b3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app/inicio.3b6dea739b.css">
+<script defer src="/app/chao.fcdf1ddc4a.js"></script>
+<script defer src="/app/inicio.611eed2907.js"></script>
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo"><div class="cx"><a class="marca" href="/"><svg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -8 80 80' aria-hidden="true"><rect x='-8' y='-8' width='80' height='80' rx='19' fill='#cf4908'/><g fill='#ffffff'><path fill-rule='evenodd' d='M20 7h24a9 9 0 0 1 9 9v31a4 4 0 0 1-4 4H15a4 4 0 0 1-4-4V16a9 9 0 0 1 9-9zM22 12.2H42a2.4 2.4 0 0 1 2.4 2.4V14.6a2.4 2.4 0 0 1 -2.4 2.4H22a2.4 2.4 0 0 1 -2.4 -2.4V14.6a2.4 2.4 0 0 1 2.4 -2.4zM19 21.5H45a3 3 0 0 1 3 3V35a3 3 0 0 1 -3 3H19a3 3 0 0 1 -3 -3V24.5a3 3 0 0 1 3 -3zM16.9 44.6a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0zM41.7 44.6a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z'/><path d='M30.9 21h2.2v17.500h-2.200zM7.4 22.5H7.4a1.8 1.8 0 0 1 1.8 1.8V30.7a1.8 1.8 0 0 1 -1.8 1.8H7.4a1.8 1.8 0 0 1 -1.8 -1.8V24.3a1.8 1.8 0 0 1 1.8 -1.8zM56.6 22.5H56.6a1.8 1.8 0 0 1 1.8 1.8V30.7a1.8 1.8 0 0 1 -1.8 1.8H56.6a1.8 1.8 0 0 1 -1.8 -1.8V24.3a1.8 1.8 0 0 1 1.8 -1.8zM16.9 49H20.6a2.4 2.4 0 0 1 2.4 2.4V55.2a2.4 2.4 0 0 1 -2.4 2.4H16.9a2.4 2.4 0 0 1 -2.4 -2.4V51.4a2.4 2.4 0 0 1 2.4 -2.4zM43.4 49H47.1a2.4 2.4 0 0 1 2.4 2.4V55.2a2.4 2.4 0 0 1 -2.4 2.4H43.4a2.4 2.4 0 0 1 -2.4 -2.4V51.4a2.4 2.4 0 0 1 2.4 -2.4z'/></g></svg><span>Linha Certa</span></a>
+<nav aria-label="Páginas"><a href="/app">Mapa</a><a href="/linhas">Linhas</a><a href="/terminais">Terminais</a><a href="#duvidas">Dúvidas</a></nav>
+<a class="bt escuro" href="#baixar">Baixar o app</a></div></header>
+<main id="conteudo">
+<section class="palco" aria-label="Encontre a sua linha">
+<div class="cx"><div class="fala"><h1>323 linhas.<br>Qual é a sua?</h1>
+<p class="guia">Digite o número do letreiro e veja o ponto mais perto, a hora que o ônibus passa e onde descer.</p>
+<form class="campo" data-form><label for="numero">Número do ônibus</label>
+<div class="digite"><input id="numero" type="text" value="110" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-describedby="resposta"><button class="bt laranja" type="submit">Ver a linha</button></div>
+<p class="resposta" id="resposta" aria-live="polite"><strong data-resp1>Sentido Terminal Senador Canedo</strong><span data-resp2>28 km, 44 paradas</span></p>
+<p class="outras" data-outras><span>Outras:</span><button type="button" data-ir="105">105</button><button type="button" data-ir="113">113</button><button type="button" data-ir="938">938</button><button type="button" data-ir="NS1">NS1</button></p>
+<p class="destino">Sem o número? <a href="/app">Procure pelo destino</a></p></form></div></div>
+<div class="cena" data-cena><canvas class="chao" data-chao aria-hidden="true"></canvas><div class="cena-in">
+<picture><source type="image/avif" srcset="/app/onibus-frente-verde-1480.120531b22c.avif 1480w, /app/onibus-frente-verde-2200.d425057217.avif 2200w" sizes="(max-width:820px) 120vw, (max-width:1080px) 128vw, (max-width:1440px) 95vw, 1362px"><img class="bus" data-f="v" src="/app/onibus-frente-verde-2200.d691d08c0e.webp" srcset="/app/onibus-frente-verde-1480.f6a3b93547.webp 1480w, /app/onibus-frente-verde-2200.d691d08c0e.webp 2200w" sizes="(max-width:820px) 120vw, (max-width:1080px) 128vw, (max-width:1440px) 95vw, 1362px" width="2200" height="1320" alt="Ônibus articulado verde do BRT sobre o mapa das linhas de Goiânia, com o número da linha aceso no letreiro" fetchpriority="high" decoding="async"></picture>
+<picture><source type="image/avif" data-srcset="/app/onibus-frente-azul-1480.3812150f1e.avif 1480w, /app/onibus-frente-azul-2200.aefb1bd317.avif 2200w" sizes="(max-width:820px) 120vw, (max-width:1080px) 128vw, (max-width:1440px) 95vw, 1362px"><img class="bus" data-f="a" data-src="/app/onibus-frente-azul-2200.c46557f085.webp" data-srcset="/app/onibus-frente-azul-1480.ebac5a1729.webp 1480w, /app/onibus-frente-azul-2200.c46557f085.webp 2200w" sizes="(max-width:820px) 120vw, (max-width:1080px) 128vw, (max-width:1440px) 95vw, 1362px" width="2200" height="1320" alt="" decoding="async"></picture>
+<picture><source type="image/avif" data-srcset="/app/onibus-frente-cinza-1480.6d11bd0f2f.avif 1480w, /app/onibus-frente-cinza-2200.adf15c4fa8.avif 2200w" sizes="(max-width:820px) 120vw, (max-width:1080px) 128vw, (max-width:1440px) 95vw, 1362px"><img class="bus" data-f="c" data-src="/app/onibus-frente-cinza-2200.c19ceae79f.webp" data-srcset="/app/onibus-frente-cinza-1480.1187945990.webp 1480w, /app/onibus-frente-cinza-2200.c19ceae79f.webp 2200w" sizes="(max-width:820px) 120vw, (max-width:1080px) 128vw, (max-width:1440px) 95vw, 1362px" width="2200" height="1320" alt="" decoding="async"></picture>
+</div><canvas class="led" data-led aria-hidden="true"></canvas></div>
+</section>
+
+<section class="pontos"><div class="cx"><h2>7.685 pontos.<br>O mais perto é este.</h2>
+<ol class="fita" aria-label="Estações do Eixo Anhanguera, do Terminal Dergo ao Terminal Praça da Bíblia"><li class="terminal"><span>Terminal Dergo</span></li><li><span>Cascavel</span></li><li><span>José Hermano</span></li><li><span>Campinas</span></li><li class="terminal"><span>Terminal Praça A</span></li><li class="perto"><span>Hemocentro</span></li><li class="perto"><span>Lago das Rosas</span></li><li class="perto"><span>HGG</span></li><li class="aqui perto"><span>Jóquei</span></li><li class="perto"><span>Rua 8</span></li><li class="perto"><span>Rua 7</span></li><li class="perto"><span>Mercado Central</span></li><li><span>Botafogo</span></li><li><span>Universitária</span></li><li class="terminal"><span>Terminal Praça da Bíblia</span></li></ol>
+<div class="ponto-aqui"><p class="texto-aqui">O app acha o ponto pela sua localização, mostra o caminho a pé e quantos minutos faltam para cada ônibus, com a previsão ao vivo da RMTC.</p>
+<div class="voce"><strong>Você está aqui</strong><p>A 4 minutos a pé</p></div>
+<div class="trilha" aria-hidden="true"><div class="ape"></div><div class="eu"></div></div>
+<div class="quadro"><h3>Estação Jóquei</h3><p>Setor Central, sentido leste. Exemplo de tela.</p><ul><li class="sua"><b>110</b><span>Terminal Senador Canedo</span><strong>3 min</strong></li><li><b>112</b><span>Terminal Praça da Bíblia</span><strong>6 min</strong></li><li><b>113</b><span>Terminal Novo Mundo</span><strong>9 min</strong></li></ul></div></div></div></section>
+
+<section class="cores"><div class="cx"><div class="duas"><h2>A cor diz a rede.<br>O número diz a linha.</h2><p>Na frota nova da Grande Goiânia, a pintura mostra de longe que tipo de ônibus vem vindo. O número confirma se é o seu.</p></div>
+<div class="frota"><figure class="f1"><div class="rua"><picture><source type="image/avif" srcset="/app/onibus-lado-verde-820.7cc5e3e613.avif 820w, /app/onibus-lado-verde-1200.07dc24fc53.avif 1200w, /app/onibus-lado-verde-2050.3a2bb6ff33.avif 2050w" sizes="(max-width:820px) 150vw, 985px"><img src="/app/onibus-lado-verde-2050.f639130592.webp" srcset="/app/onibus-lado-verde-820.682a9f37aa.webp 820w, /app/onibus-lado-verde-1200.a3f8eba5d7.webp 1200w, /app/onibus-lado-verde-2050.f639130592.webp 2050w" sizes="(max-width:820px) 150vw, 985px" width="2050" height="310" alt="Ônibus articulado verde visto de lado" loading="lazy" decoding="async"></picture></div><figcaption><h3>Verde, BRT</h3><p>Eixo Anhanguera e Norte-Sul. No Eixo, são 23 metros de ônibus.</p></figcaption></figure>
+<div class="f2"><figure><div class="rua"><picture><source type="image/avif" srcset="/app/onibus-lado-azul-820.9b2dfdfad0.avif 820w, /app/onibus-lado-azul-1170.038ec04c85.avif 1170w" sizes="(max-width:820px) 90vw, 565px"><img src="/app/onibus-lado-azul-1170.9db79828d0.webp" srcset="/app/onibus-lado-azul-820.050571455b.webp 820w, /app/onibus-lado-azul-1170.9db79828d0.webp 1170w" sizes="(max-width:820px) 90vw, 565px" width="1170" height="306" alt="Ônibus azul visto de lado" loading="lazy" decoding="async"></picture></div><figcaption><h3>Azul, alimentadoras</h3><p>Ligam os bairros aos terminais. São 211 das 323 linhas.</p></figcaption></figure>
+<figure><div class="rua"><picture><source type="image/avif" srcset="/app/onibus-lado-cinza-820.fab71e4e29.avif 820w, /app/onibus-lado-cinza-1220.14e6128ba6.avif 1220w" sizes="(max-width:820px) 90vw, 590px"><img src="/app/onibus-lado-cinza-1220.3270b1d875.webp" srcset="/app/onibus-lado-cinza-820.568a105885.webp 820w, /app/onibus-lado-cinza-1220.3270b1d875.webp 1220w" sizes="(max-width:820px) 90vw, 590px" width="1220" height="305" alt="Ônibus cinza visto de lado" loading="lazy" decoding="async"></picture></div><figcaption><h3>Cinza, corredores</h3><p>Cruzam a cidade pelas avenidas principais.</p></figcaption></figure></div></div></div></section>
+
+<section class="faixa"><svg class="so-gr" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true"><path fill="#cf4908" d="M0 194H92C238 194 226 0 372 0H1000V400H372C226 400 238 206 92 206H0Z"/></svg><svg class="so-cel" viewBox="0 0 400 1000" preserveAspectRatio="none" aria-hidden="true"><path fill="#cf4908" d="M27 0V22C27 104 0 82 0 176V1000H400V250C400 128 40 176 40 22V0Z"/></svg>
+<div class="cx"><div class="aviso"><h2>O próximo ponto<br>é o seu.</h2><p>Dois pontos antes, o celular vibra. No último, o app avisa que é hora de dar o sinal. No Android, o aviso chega até com a tela apagada.</p></div></div></section>
+
+<section class="link"><div class="cx"><h2>Quem ficou em casa já sabe.</h2>
+<div class="viagem"><div class="feito" aria-hidden="true"></div><div class="falta" aria-hidden="true"></div><div class="fim-ponto" aria-hidden="true"></div><picture><source type="image/avif" srcset="/app/onibus-lado-verde-820.7cc5e3e613.avif 820w, /app/onibus-lado-verde-1200.07dc24fc53.avif 1200w, /app/onibus-lado-verde-2050.3a2bb6ff33.avif 2050w" sizes="(max-width:820px) 75vw, 462px"><img src="/app/onibus-lado-verde-2050.f639130592.webp" srcset="/app/onibus-lado-verde-820.682a9f37aa.webp 820w, /app/onibus-lado-verde-1200.a3f8eba5d7.webp 1200w, /app/onibus-lado-verde-2050.f639130592.webp 2050w" sizes="(max-width:820px) 75vw, 462px" width="2050" height="310" alt="" loading="lazy" decoding="async"></picture>
+<p class="entrou"><strong>Você está no 110</strong><span class="so-gr">Entrou no Terminal Praça A</span></p><p class="chega"><strong>Chega às 18:42</strong><span class="so-gr">Terminal Senador Canedo</span></p></div>
+<p class="conta">Mande o link da viagem. Quem abre vê em que ônibus você está e a que horas chega, sem instalar nada. Quando a viagem acaba, você some do mapa.</p></div></section>
+
+<section class="todas" id="linhas"><div class="cx"><div class="duas"><h2>As outras 322.</h2><p>Cada uma tem a página dela, com os horários, os pontos e o trajeto.</p></div>
+<details class="abre"><summary class="bt escuro"><span class="fechada">Ver todas as linhas</span><span class="aberta">Esconder as linhas</span></summary>
+<nav class="muro" aria-label="Todas as linhas"><a href="/linha/003" data-n="003" title="T. Maranata / Eixo T-7 / T. Paulo Garcia">003</a>
+<a href="/linha/004" data-n="004" title="T. Garavelo / Centro - Eixo T-9">004</a>
+<a href="/linha/005" data-n="005" title="T. Garavelo / T. Bandeiras / Campinas">005</a>
+<a href="/linha/008" data-n="008" title="T. Veiga Jardim / Eixo 85 / T. Paulo Garcia">008</a>
+<a href="/linha/009" data-n="009" title="T. Pe. Pelágio / Av. Castelo Branco / T. Isidória">009</a>
+<a href="/linha/010" data-n="010" title="T. Veiga Jd. / Campinas - Eixo Mutirão">010</a>
+<a href="/linha/011" data-n="011" title="T. Vila Brasília / T. Praça A via Av. T-2">011</a>
+<a href="/linha/014" data-n="014" title="Pq. Atheneu / Campinas">014</a>
+<a href="/linha/015" data-n="015" title="T. Praça A / Flamboyant - Via T. Isidória">015</a>
+<a href="/linha/016" data-n="016" title="T. Cruzeiro / St. Aeroporto - Eixo T-8">016</a>
+<a href="/linha/017" data-n="017" title="T. Cruzeiro / Centro / T. Paulo Garcia">017</a>
+<a href="/linha/018" data-n="018" title="T. Araguaia Centro Goiânia - Via BR-153">018</a>
+<a href="/linha/019" data-n="019" title="T. Cruzeiro / T. Bíblia">019</a>
+<a href="/linha/020" data-n="020" title="T. Garavelo / T. Bíblia - via T. Isidória">020</a>
+<a href="/linha/021" data-n="021" title="Pq. Atheneu / Flamboyant / T. Bíblia">021</a>
+<a href="/linha/022" data-n="022" title="T. Garavelo / T. Bandeiras / Campinas / Via Av. da Paz">022</a>
+<a href="/linha/023" data-n="023" title="T. Praça A / Praça do Cruzeiro / Flamboyant">023</a>
+<a href="/linha/024" data-n="024" title="T. Bíblia / Flamboyant / Jardins">024</a>
+<a href="/linha/025" data-n="025" title="T. Bandeiras / T-63 / T. Isidória">025</a>
+<a href="/linha/026" data-n="026" title="T. Bandeiras / Flamboyant - Via T-10">026</a>
+<a href="/linha/027" data-n="027" title="T. Bandeiras / T. Bíblia - Via Luis de Matos">027</a>
+<a href="/linha/028" data-n="028" title="T. Bandeiras / T. Bíblia - Via T-9">028</a>
+<a href="/linha/029" data-n="029" title="T. Bandeiras / Av. T. 8 / T. Paulo Garcia">029</a>
+<a href="/linha/031" data-n="031" title="T. Garavelo / T. Araguaia">031</a>
+<a href="/linha/032" data-n="032" title="T. Garavelo / Buriti Sereno via Av. da Paz">032</a>
+<a href="/linha/034" data-n="034" title="T. Bandeiras / T. Goiânia Viva">034</a>
+<a href="/linha/035" data-n="035" title="T. Garavelo / Eixo T-63 / T. Paulo Garcia">035</a>
+<a href="/linha/037" data-n="037" title="T. Pe. Pelágio / Praça Do Violeiro / T. Hailé Pinheiro">037</a>
+<a href="/linha/039" data-n="039" title="T. Garavelo / Anel Viário / T. Pq. Oeste">039</a>
+<a href="/linha/042" data-n="042" title="T. Pe. Pelágio / Finsocial / Centro">042</a>
+<a href="/linha/050" data-n="050" title="T. Hailé Pinheiro / Nova Veneza">050</a>
+<a href="/linha/052" data-n="052" title="Vera Cruz / Campinas / Centro">052</a>
+<a href="/linha/081" data-n="081" title="T. Sen. Canedo / St. São Francisco / Caldazinha">081</a>
+<a href="/linha/100" data-n="100" title="Cemitério Parque / Jd. das Palmeiras / Centro">100</a>
+<a href="/linha/101" data-n="101" title="T. Bíblia / GO - 020 / Cemitério Memorial">101</a>
+<a href="/linha/102" data-n="102" title="T. Pe. Pelágio / Av. Perimetral / Cemitério Parque">102</a>
+<a href="/linha/103" data-n="103" title="T. Araguaia / Cemitério Jardim da Esperança">103</a>
+<a href="/linha/105" data-n="105" title="PC Campus / T. Praça A - Via B. Sayão">105</a>
+<a href="/linha/107" data-n="107" title="T. Vila Brasília / T. Cruzeiro / Vila Alzira">107</a>
+<a href="/linha/110" data-n="110" title="Eixo Anhanguera / T. Padre Pelágio / T. Senador Canedo" class="sua" aria-current="true">110</a>
+<a href="/linha/111" data-n="111" title="Eixo Anhanguera | T. Bíblia">111</a>
+<a href="/linha/112" data-n="112" title="Eixo Anhanguera / T. Trindade / T. Bíblia">112</a>
+<a href="/linha/113" data-n="113" title="Eixo Anhanguera / T. Novo Mundo / T. Goianira">113</a>
+<a href="/linha/115" data-n="115" title="Eixo Anhanguera | Direto / T. Vera Cruz">115</a>
+<a href="/linha/116" data-n="116" title="Eixo Anhanguera / T. Vera Cruz / T. Novo Mundo">116</a>
+<a href="/linha/117" data-n="117" title="Eixo Anhanguera / T. Pe. Pelágio / T. Novo Mundo">117</a>
+<a href="/linha/118" data-n="118" title="Eixo Anhanguera / Rodovia GO-070 / T. Praça A">118</a>
+<a href="/linha/120" data-n="120" title="Direto - T. Sen. Canedo / T. Bíblia">120</a>
+<a href="/linha/130" data-n="130" title="T. Pq. Oeste / Pq. Santa Rita / St. Alphaville">130</a>
+<a href="/linha/132" data-n="132" title="T. Hailé Pinheiro / PC Campus / Itanhangá">132</a>
+<a href="/linha/133" data-n="133" title="T. Garavelo / Jd. Itaipu">133</a>
+<a href="/linha/134" data-n="134" title="T. Pe. Pelágio / Jd. Curitiba">134</a>
+<a href="/linha/140" data-n="140" title="T. Vera Cruz / Maysa / Dona Iris">140</a>
+<a href="/linha/141" data-n="141" title="T. Vera Cruz / St. Cristina / Jd. Califórnia">141</a>
+<a href="/linha/143" data-n="143" title="T. Pe. Pelágio / Av. do Povo / T. Rec. do Bosque">143</a>
+<a href="/linha/144" data-n="144" title="T. Pe. Pelágio / Solar Ville">144</a>
+<a href="/linha/145" data-n="145" title="T. Pe. Pelágio / Jd. Bonanza / 14 Bis">145</a>
+<a href="/linha/146" data-n="146" title="T. Pe. Pelágio / Tremendão / T. Rec. Bosque">146</a>
+<a href="/linha/147" data-n="147" title="T. Vera Cruz / Residencial Ypê">147</a>
+<a href="/linha/149" data-n="149" title="T. Bandeiras / T. Dergo / Novo Planalto">149</a>
+<a href="/linha/150" data-n="150" title="T. Pe. Pelágio / St. Palmares">150</a>
+<a href="/linha/151" data-n="151" title="T. Pe. Pelágio / Petrópolis">151</a>
+<a href="/linha/152" data-n="152" title="T. Pe. Pelágio / Alb. Boaventura / St. Marabá">152</a>
+<a href="/linha/156" data-n="156" title="T. Pq. Oeste / Abadia de Goiás">156</a>
+<a href="/linha/157" data-n="157" title="T. Pe. Pelágio / São Domingos">157</a>
+<a href="/linha/158" data-n="158" title="T. Pe. Pelágio / B. Vitória / Boa Vista">158</a>
+<a href="/linha/160" data-n="160" title="T. Pça. A / Santa Helena">160</a>
+<a href="/linha/164" data-n="164" title="Vera Cruz / Campinas / Universitário">164</a>
+<a href="/linha/166" data-n="166" title="Vl. João Vaz / T. Pça A">166</a>
+<a href="/linha/167" data-n="167" title="T. Pq. Oeste / T. Dergo / St. Universitário">167</a>
+<a href="/linha/168" data-n="168" title="T. Rec. do Bosque / Campinas / Centro">168</a>
+<a href="/linha/169" data-n="169" title="Morada Nova / Centro / T. Paulo Garcia">169</a>
+<a href="/linha/170" data-n="170" title="T. Rec. do Bosque / Balneário / Centro">170</a>
+<a href="/linha/171" data-n="171" title="T. Cruzeiro / T. Praça A">171</a>
+<a href="/linha/174" data-n="174" title="T. Hailé Pinheiro / T. Praça A / Progresso / Sevene">174</a>
+<a href="/linha/175" data-n="175" title="T. Bandeiras / T. Bíblia via T-63">175</a>
+<a href="/linha/176" data-n="176" title="T. Praça A / CAIS Campinas / Santa Helena">176</a>
+<a href="/linha/178" data-n="178" title="Jd. Curitiba / T. Praça A">178</a>
+<a href="/linha/180" data-n="180" title="T. Rec. do Bosque / Centro / St. Universitário">180</a>
+<a href="/linha/182" data-n="182" title="T. Dergo / Guapó - via T. Pq. Oeste">182</a>
+<a href="/linha/183" data-n="183" title="T. Isidória / Vila Sul">183</a>
+<a href="/linha/185" data-n="185" title="T. Isidória / Av. E / PUC">185</a>
+<a href="/linha/186" data-n="186" title="T. Garavelo / Buriti Sereno">186</a>
+<a href="/linha/187" data-n="187" title="T. Pq. Oeste / Detran / T. Paulo Garcia">187</a>
+<a href="/linha/192" data-n="192" title="T. Maranata / Aragoiânia">192</a>
+<a href="/linha/193" data-n="193" title="PC Trindade / Flamboyant / T. Paulo Garcia">193</a>
+<a href="/linha/196" data-n="196" title="T. Bandeiras / Jd. Atlântico / B. Cardoso I">196</a>
+<a href="/linha/198" data-n="198" title="T. Isidória / Vl. Alto da Glória / Jd. Vitória">198</a>
+<a href="/linha/199" data-n="199" title="T. Garavelo / St. Aeroporto Sul via Cond. das Esmeraldas">199</a>
+<a href="/linha/200" data-n="200" title="PC Trindade / Alphaville / Portal do Sol">200</a>
+<a href="/linha/203" data-n="203" title="T. Isidória / Santa Luzia">203</a>
+<a href="/linha/208" data-n="208" title="PC Trindade / Jd. Mariliza">208</a>
+<a href="/linha/210" data-n="210" title="T. Vila Brasília / Vila Maria">210</a>
+<a href="/linha/211" data-n="211" title="T. Vila Brasília / T. Cruzeiro - Via Vl. Alzira">211</a>
+<a href="/linha/212" data-n="212" title="T. Novo Mundo / Bonfinópolis / Anti-Horário">212</a>
+<a href="/linha/213" data-n="213" title="T. Bíblia / Hidrolândia">213</a>
+<a href="/linha/214" data-n="214" title="T. Goianira / Brazabrantes">214</a>
+<a href="/linha/215" data-n="215" title="T. Novo Mundo / Bonfinópolis / Sentido Horário">215</a>
+<a href="/linha/222" data-n="222" title="T. N. Mundo / Aruanã / Portal do Sol">222</a>
+<a href="/linha/223" data-n="223" title="T. N. Mundo / Pq. Alvorada">223</a>
+<a href="/linha/225" data-n="225" title="Vale dos Sonhos / T. Paulo Garcia / Centro">225</a>
+<a href="/linha/249" data-n="249" title="T. N. Mundo / Aruanã / Cond. Portugal">249</a>
+<a href="/linha/252" data-n="252" title="T. Novo Mundo / Vl. Pedroso">252</a>
+<a href="/linha/254" data-n="254" title="T. Bíblia / Caiçara">254</a>
+<a href="/linha/257" data-n="257" title="Aruanã II / Universitário / Centro">257</a>
+<a href="/linha/259" data-n="259" title="T. Novo Mundo / Sonho Verde / Água Branca">259</a>
+<a href="/linha/260" data-n="260" title="T. Bíblia / Negrão de Lima">260</a>
+<a href="/linha/261" data-n="261" title="Aruanã II / Água Branca / Centro">261</a>
+<a href="/linha/262" data-n="262" title="Vale dos Sonhos / Jd. Guanabara / Centro">262</a>
+<a href="/linha/263" data-n="263" title="T. Bíblia / PC Campus">263</a>
+<a href="/linha/264" data-n="264" title="T. Bíblia / St. Jaó / Santa Genoveva">264</a>
+<a href="/linha/265" data-n="265" title="T. Novo Mundo / Cond. Portugal / Nova Morada">265</a>
+<a href="/linha/266" data-n="266" title="T. Bíblia / Bairro Feliz">266</a>
+<a href="/linha/268" data-n="268" title="PC Campus / Criméia Leste / Centro">268</a>
+<a href="/linha/269" data-n="269" title="PC Campus / Goiânia II / Centro">269</a>
+<a href="/linha/270" data-n="270" title="T. Hailé Pinheiro / Campus UFG / Shangry-La">270</a>
+<a href="/linha/272" data-n="272" title="T. N. Mundo / Santo Hilário - via CAIS">272</a>
+<a href="/linha/273" data-n="273" title="T. Novo Mundo / Jd. Das Oliveiras / Res. Flor do Ipê">273</a>
+<a href="/linha/274" data-n="274" title="T. Bíblia / Vila Yate">274</a>
+<a href="/linha/275" data-n="275" title="T. Bandeiras / Rio Formoso / Três Marias">275</a>
+<a href="/linha/277" data-n="277" title="T. Cruzeiro / Pq. Amazônia / T. Paulo Garcia">277</a>
+<a href="/linha/278" data-n="278" title="T. N. Mundo / Vl. Matinha">278</a>
+<a href="/linha/279" data-n="279" title="T. N. Mundo / Santo Hilário / Ceasa">279</a>
+<a href="/linha/280" data-n="280" title="Vale dos Sonhos / Jd. Guanabara lll / Centro">280</a>
+<a href="/linha/281" data-n="281" title="T. Bandeiras / Pq. Cascavel / T. Cruzeiro">281</a>
+<a href="/linha/282" data-n="282" title="T. Garavelo / Amim Camargo">282</a>
+<a href="/linha/283" data-n="283" title="T. Sen. Canedo / GO-020 / T. Bíblia">283</a>
+<a href="/linha/284" data-n="284" title="T. Bíblia / Nova Fátima/ Via T. Araguaia">284</a>
+<a href="/linha/285" data-n="285" title="T. N. Mundo / Rec. das Minas Gerais">285</a>
+<a href="/linha/287" data-n="287" title="T. Hailé Pinheiro / Santo Antônio de Goiás">287</a>
+<a href="/linha/288" data-n="288" title="T. Hailé Pinheiro / Jd. Guanabara / Vale dos Sonhos">288</a>
+<a href="/linha/290" data-n="290" title="T. N. Mundo / Jd. das Oliveiras / T. Sen. Canedo">290</a>
+<a href="/linha/298" data-n="298" title="T. Bíblia / Hospital Cora">298</a>
+<a href="/linha/299" data-n="299" title="T. Senador Canedo / Polo Nova Canaã">299</a>
+<a href="/linha/302" data-n="302" title="PC Campus / Marista / Bueno">302</a>
+<a href="/linha/304" data-n="304" title="Vera Cruz / Campinas / Rodoviária">304</a>
+<a href="/linha/305" data-n="305" title="T. Rec. do Bosque / Campinas / T. Praça A">305</a>
+<a href="/linha/307" data-n="307" title="T. Dergo / Carolina Park / T. Parque Oeste">307</a>
+<a href="/linha/308" data-n="308" title="T. Dergo / T. Parque Oeste / Carolina Park">308</a>
+<a href="/linha/310" data-n="310" title="T. Pe. Pelágio / Res. Triunfo">310</a>
+<a href="/linha/311" data-n="311" title="T. Vera Cruz / Dona Iris / Maysa">311</a>
+<a href="/linha/312" data-n="312" title="T. Vila Brasília / Res. Cândido Queiroz">312</a>
+<a href="/linha/313" data-n="313" title="T. Bíblia / Aldeia do Vale - via Aeroporto">313</a>
+<a href="/linha/314" data-n="314" title="T. Vera Cruz / Maysa / Bandeirante">314</a>
+<a href="/linha/315" data-n="315" title="T. Hailé Pinheiro / T. Dergo / Via Gentil Meireles">315</a>
+<a href="/linha/316" data-n="316" title="T. Vera Cruz / Água Azul / Bella Vitta">316</a>
+<a href="/linha/317" data-n="317" title="T. Novo Mundo / Santo Hilário - via João Rosa">317</a>
+<a href="/linha/318" data-n="318" title="T. N. Mundo / R. das M. Gerais - Via Sto. Hilário">318</a>
+<a href="/linha/319" data-n="319" title="T. Novo Mundo / Jardins Porto / Nova Morada">319</a>
+<a href="/linha/324" data-n="324" title="T. Vera Cruz / Monte Pascoal / Eldorado Oeste">324</a>
+<a href="/linha/325" data-n="325" title="T. N. Mundo / Aruanã / Flamboyant">325</a>
+<a href="/linha/326" data-n="326" title="T. Garavelo / Real Conquista">326</a>
+<a href="/linha/327" data-n="327" title="T. Sen. Canedo / Monte Azul / Aracy Amaral">327</a>
+<a href="/linha/328" data-n="328" title="T. Sen. Canedo / Jd. Flamboyant">328</a>
+<a href="/linha/329" data-n="329" title="T. Sen. Canedo / Res. Jd. Canedo II">329</a>
+<a href="/linha/331" data-n="331" title="T. Sen. Canedo / Boa Vista / Monte Cristo">331</a>
+<a href="/linha/332" data-n="332" title="T. Goianira / Pq. Los Angeles">332</a>
+<a href="/linha/333" data-n="333" title="T. Garavelo / Cond. das Esmeraldas via St. Aeroporto Sul">333</a>
+<a href="/linha/334" data-n="334" title="T. Senador Canedo / Jardins Bolonha / Portal do Sol">334</a>
+<a href="/linha/335" data-n="335" title="T. Sen. Canedo / Res. Paraíso / Res. Ecológico Araguaia">335</a>
+<a href="/linha/336" data-n="336" title="T. Senador Canedo / Flor do Ipê / Via UPA">336</a>
+<a href="/linha/337" data-n="337" title="T. Senador Canedo / São Francisco / Vale das Brisas">337</a>
+<a href="/linha/338" data-n="338" title="T. Vera Cruz / GO 060 / Jd. Cerrado">338</a>
+<a href="/linha/339" data-n="339" title="T. Garavelo / Campos Dourados">339</a>
+<a href="/linha/340" data-n="340" title="T. Araguaia / Pq. Ind. Aparecida / CREDEQ">340</a>
+<a href="/linha/341" data-n="341" title="T. Dergo / T. Pq. Oeste / Buena Vista / Jd. Botânico - H">341</a>
+<a href="/linha/342" data-n="342" title="T. Sen. Canedo / Res. Morumbi via Terras Alpha">342</a>
+<a href="/linha/343" data-n="343" title="T. Hailé Pinheiro / Campus UFG / Orlando de Morais">343</a>
+<a href="/linha/344" data-n="344" title="T. Vera Cruz / GO 060 / Res. Cerrado VII">344</a>
+<a href="/linha/346" data-n="346" title="T. Isidória / Cond. Jardins / Vale das Brisas">346</a>
+<a href="/linha/348" data-n="348" title="T. N. Mundo / GO-010 / Res. Irisville">348</a>
+<a href="/linha/349" data-n="349" title="T. N. Mundo / Morada do Sol / Res. Flor do Ipê">349</a>
+<a href="/linha/350" data-n="350" title="T. Goianira / St. Montreal">350</a>
+<a href="/linha/351" data-n="351" title="T. Goianira / Jd. Imperial">351</a>
+<a href="/linha/352" data-n="352" title="PC Cora Coralina / Res. Araguaia / Res. Planalto">352</a>
+<a href="/linha/354" data-n="354" title="PC Cora Coralina / Vl. Adilair II">354</a>
+<a href="/linha/355" data-n="355" title="PC Cora Coralina / Res. Limoeiro">355</a>
+<a href="/linha/356" data-n="356" title="T. Pe. Pelágio / St. Palmares / Fonte das Águas">356</a>
+<a href="/linha/361" data-n="361" title="T. Goianira / Caturaí">361</a>
+<a href="/linha/362" data-n="362" title="PC Trindade / Ville de France / Vale das Brisas">362</a>
+<a href="/linha/363" data-n="363" title="T. Goianira / T. Trindade">363</a>
+<a href="/linha/364" data-n="364" title="T. Senador Canedo / T. Isidória - Via Condomínios">364</a>
+<a href="/linha/400" data-n="400" title="Circular - Via Independência">400</a>
+<a href="/linha/401" data-n="401" title="Circular - Via Praça Walter Santos">401</a>
+<a href="/linha/403" data-n="403" title="T. Bandeiras / T. Praça A / T. Bíblia">403</a>
+<a href="/linha/405" data-n="405" title="Aruanã II / Independência / Centro">405</a>
+<a href="/linha/406" data-n="406" title="Aruanã II / Serra Dourada / Centro">406</a>
+<a href="/linha/407" data-n="407" title="T. Bandeiras / T. Cruzeiro">407</a>
+<a href="/linha/409" data-n="409" title="T. N. Mundo / D. Fernando via Jd. das Aroeiras">409</a>
+<a href="/linha/410" data-n="410" title="T. N. Mundo / Dom Fernando via Grande Retiro">410</a>
+<a href="/linha/425" data-n="425" title="T. Bíblia / Portal do Sol / Aruanã I">425</a>
+<a href="/linha/426" data-n="426" title="T. Bíblia / Aruanã / Portal do Sol">426</a>
+<a href="/linha/501" data-n="501" title="T. Garavelo / Goiânia Park Sul / Jd. Veneza">501</a>
+<a href="/linha/502" data-n="502" title="T. Veiga Jardim / Polo Empresarial / via Terra Prometida">502</a>
+<a href="/linha/503" data-n="503" title="T. Veiga Jd. / Jd. Tiradentes / Pq. Ibirapuera">503</a>
+<a href="/linha/504" data-n="504" title="T. Vila Brasília / Jd. dos Buritis / Cj. Mabel">504</a>
+<a href="/linha/506" data-n="506" title="T. Araguaia / Cepaigo">506</a>
+<a href="/linha/508" data-n="508" title="T. Araguaia / Itamarati">508</a>
+<a href="/linha/509" data-n="509" title="T. Araguaia / Rosa dos Ventos">509</a>
+<a href="/linha/514" data-n="514" title="T. Veiga Jardim / Colina Azul I">514</a>
+<a href="/linha/515" data-n="515" title="T. Veiga Jd. / Jd. Itapuã">515</a>
+<a href="/linha/516" data-n="516" title="T. Veiga Jd. / Colina Azul II">516</a>
+<a href="/linha/518" data-n="518" title="T. Bandeiras / B. Cardoso II">518</a>
+<a href="/linha/519" data-n="519" title="T. Veiga Jd. / Nova Cidade / Independência Mansões">519</a>
+<a href="/linha/520" data-n="520" title="T. Cruzeiro / Estrela do Sul">520</a>
+<a href="/linha/521" data-n="521" title="T. Garavelo / Jd. Tiradentes / Vila Delfiori">521</a>
+<a href="/linha/522" data-n="522" title="T. Araguaia / Expansul">522</a>
+<a href="/linha/523" data-n="523" title="T. Cruzeiro / Cid. Satélite S. Luiz / Papillon Park">523</a>
+<a href="/linha/525" data-n="525" title="T. Veiga Jd. / Rio Vermelho / Marista Sul">525</a>
+<a href="/linha/526" data-n="526" title="T. Cruzeiro / Vl. Mariana / HMAP">526</a>
+<a href="/linha/527" data-n="527" title="T. Cruzeiro / Mansões Paraiso / Cid. Vera Cruz">527</a>
+<a href="/linha/546" data-n="546" title="T. Maranata / Jd. Primavera / Abadia de Goiás">546</a>
+<a href="/linha/550" data-n="550" title="T. Araguaia / Tangará">550</a>
+<a href="/linha/551" data-n="551" title="T. Araguaia / Garavelo Sul / BR-153">551</a>
+<a href="/linha/555" data-n="555" title="T. Araguaia / UFG Aparecida">555</a>
+<a href="/linha/562" data-n="562" title="T. Veiga Jd. / Pontal Sul / Pq. das Nações">562</a>
+<a href="/linha/563" data-n="563" title="T. Araguaia / Polo Empresarial / Jd. Pampulha">563</a>
+<a href="/linha/565" data-n="565" title="T. Isidória / Jd. dos Buritis / Cj. Mabel">565</a>
+<a href="/linha/566" data-n="566" title="T. Maranata / Rodovia GO-040 / Goiânia Sul">566</a>
+<a href="/linha/567" data-n="567" title="PC Trindade / Pq. São Jorge / Pq. Trindade">567</a>
+<a href="/linha/568" data-n="568" title="T. Isidória / Res. Pq. Flamboyant / Jd. Bela Vista">568</a>
+<a href="/linha/569" data-n="569" title="T. Araguaia / Virgínia Park">569</a>
+<a href="/linha/570" data-n="570" title="T. Maranata / Res. Quinta da Boa Vista / São Conrado">570</a>
+<a href="/linha/571" data-n="571" title="T. Maranata / Madre Germana II">571</a>
+<a href="/linha/572" data-n="572" title="T. Garavelo / Res. Itaipu">572</a>
+<a href="/linha/574" data-n="574" title="T. Bandeiras / Forteville">574</a>
+<a href="/linha/575" data-n="575" title="T. Bandeiras / Veredas dos Buritis">575</a>
+<a href="/linha/576" data-n="576" title="T. Maranata / Avenida JI-8 / Jd. dos Ipês">576</a>
+<a href="/linha/578" data-n="578" title="T. Bandeiras / Center Ville / Res. Talismã">578</a>
+<a href="/linha/579" data-n="579" title="T. Bandeiras / Flores de Goiás / T. Garavelo">579</a>
+<a href="/linha/580" data-n="580" title="T. Araguaia / T. Bíblia">580</a>
+<a href="/linha/581" data-n="581" title="T. Bíblia / T. Nerópolis - via St. Sul">581</a>
+<a href="/linha/582" data-n="582" title="T. Bíblia / Bela Vista de Goiás / Pq. Las Vegas">582</a>
+<a href="/linha/590" data-n="590" title="T. Pe. Pelágio / T. Gyn Viva / Buena Vista">590</a>
+<a href="/linha/591" data-n="591" title="PC Trindade / Vale das Pombas">591</a>
+<a href="/linha/592" data-n="592" title="T. Cruzeiro / Santa Fé">592</a>
+<a href="/linha/597" data-n="597" title="T. Rec. do Bosque / Estrela Dalva">597</a>
+<a href="/linha/598" data-n="598" title="T. Paulo Garcia / independência / Campinas / Maysa">598</a>
+<a href="/linha/599" data-n="599" title="T. Pe. Pelágio / Cj. Primavera">599</a>
+<a href="/linha/601" data-n="601" title="Jardim Tiradentes / Centro">601</a>
+<a href="/linha/602" data-n="602" title="Colina Azul II / Centro">602</a>
+<a href="/linha/603" data-n="603" title="Independência Mansões / Centro / Via T-10">603</a>
+<a href="/linha/604" data-n="604" title="Jd. Itaipu / T. Bandeiras / Neurológico">604</a>
+<a href="/linha/605" data-n="605" title="Bairro da Vitória / Campinas / Rodoviária">605</a>
+<a href="/linha/606" data-n="606" title="Jd. das Oliveiras / T. Bíblia / Centro / Av. Independência">606</a>
+<a href="/linha/608" data-n="608" title="Jd. Alto Paraíso / T. Bandeiras / Neurológico">608</a>
+<a href="/linha/609" data-n="609" title="Jd. Tiradentes / T. Bandeiras / Neurológico">609</a>
+<a href="/linha/611" data-n="611" title="Bairro Floresta / Balneário / Centro">611</a>
+<a href="/linha/612" data-n="612" title="Direto - T. Garavelo / T. Bíblia">612</a>
+<a href="/linha/613" data-n="613" title="Direto - T. Maranata / T. Bandeiras">613</a>
+<a href="/linha/614" data-n="614" title="Direto / T. Gyn Viva / T. Bandeiras">614</a>
+<a href="/linha/615" data-n="615" title="Direto - T. Dergo / T. Bandeiras">615</a>
+<a href="/linha/650" data-n="650" title="Circular Sul - Via BR-153">650</a>
+<a href="/linha/651" data-n="651" title="Circular Sul - Via Veiga Jd.">651</a>
+<a href="/linha/660" data-n="660" title="T. Isidória / T. Vila Brasília / T. Araguaia">660</a>
+<a href="/linha/701" data-n="701" title="T. Vera Cruz / Eldorado Oeste / Monte Pascoal">701</a>
+<a href="/linha/702" data-n="702" title="T. Dergo / T. Goiânia Viva / Res. Portinari">702</a>
+<a href="/linha/706" data-n="706" title="T. Garavelo / T. Pq. Oeste / Via Forteville">706</a>
+<a href="/linha/707" data-n="707" title="T. Dergo / T. Pq. Oeste / Jd. Botânico / Buena Vista - AH">707</a>
+<a href="/linha/708" data-n="708" title="T. Pq. Oeste / Perpétuo Socorro">708</a>
+<a href="/linha/710" data-n="710" title="T. Dergo / T. Goiânia Viva / Serra Azul">710</a>
+<a href="/linha/714" data-n="714" title="T. Pq. Oeste / Res. Dom Rafael">714</a>
+<a href="/linha/717" data-n="717" title="T. Pe. Pelágio / Bairro da Vitória - via Novo Planalto">717</a>
+<a href="/linha/718" data-n="718" title="T. Rec. Bosque / Brisas Da Mata / Estrela Dalva">718</a>
+<a href="/linha/724" data-n="724" title="T. Pq. Oeste / Posselândia / Via Guapó">724</a>
+<a href="/linha/725" data-n="725" title="PC Campus / Circular Campus">725</a>
+<a href="/linha/729" data-n="729" title="T. Trindade / Sol Dourado">729</a>
+<a href="/linha/730" data-n="730" title="T. Trindade / Jd. Imperial">730</a>
+<a href="/linha/731" data-n="731" title="T. Trindade / Vida Nova">731</a>
+<a href="/linha/732" data-n="732" title="T. Trindade / Samarah / Mariápolis">732</a>
+<a href="/linha/733" data-n="733" title="T. Trindade / St. Cristina">733</a>
+<a href="/linha/734" data-n="734" title="T. Trindade / Res. Santa Fé">734</a>
+<a href="/linha/735" data-n="735" title="T. Trindade / Santa Bárbara de Goiás">735</a>
+<a href="/linha/736" data-n="736" title="T. Trindade / Matriz / Basílica">736</a>
+<a href="/linha/739" data-n="739" title="T. Bíblia / Res. Ipê / Res. Rec. dos Buritis (Atend. Período Matutino)">739</a>
+<a href="/linha/771" data-n="771" title="T. N. Mundo / Goianápolis - Via Terezópolis">771</a>
+<a href="/linha/772" data-n="772" title="T. Bíblia / BR-153 / Terezópolis">772</a>
+<a href="/linha/909" data-n="909" title="Forteville / T. Bandeiras / Rodoviária">909</a>
+<a href="/linha/911" data-n="911" title="T. Praça A / Av. T-2 / St. Bueno">911</a>
+<a href="/linha/914" data-n="914" title="Campus II UFG / Praça Universitária">914</a>
+<a href="/linha/915" data-n="915" title="T. Praça A / Viaduto T-63">915</a>
+<a href="/linha/919" data-n="919" title="Av. T-10 / T. Isidória">919</a>
+<a href="/linha/920" data-n="920" title="T. Bíblia/ T. Isidória / Av. T-10">920</a>
+<a href="/linha/922" data-n="922" title="T. Bandeiras / Campinas">922</a>
+<a href="/linha/930" data-n="930" title="T. Pe. Pelágio / Vila Canaã / T. Bandeiras">930</a>
+<a href="/linha/931" data-n="931" title="T. Bíblia / Vale dos Sonhos - via Bela Goiânia">931</a>
+<a href="/linha/932" data-n="932" title="T. Bandeiras / T. Vera Cruz / Pontakayana">932</a>
+<a href="/linha/933" data-n="933" title="T. Pe. Pelágio / T. Rec. do Bosque / Campus UFG">933</a>
+<a href="/linha/934" data-n="934" title="T. Isidória / Paço Municipal / T. Novo Mundo / R. das Minas Gerais">934</a>
+<a href="/linha/935" data-n="935" title="T. Vera Cruz / Av. Leste Oeste / T. Paulo Garcia">935</a>
+<a href="/linha/936" data-n="936" title="T. Pe. Pelágio / B. Vitória / T. Rec do Bosque / Cândida Morais">936</a>
+<a href="/linha/937" data-n="937" title="T. Pe. Pelágio / Cândida de Morais / T. Rec. do Bosque / B. Vitória">937</a>
+<a href="/linha/938" data-n="938" title="Jd. Curitiba / T. Pça A / T. Cruzeiro">938</a>
+<a href="/linha/950" data-n="950" title="Circular Marista / Veiga Jardim / Garavelo">950</a>
+<a href="/linha/951" data-n="951" title="Circular Marista / Novo Horizonte / Garavelo">951</a>
+<a href="/linha/957" data-n="957" title="St. Sul / Prefeitura / Fórum">957</a>
+<a href="/linha/958" data-n="958" title="St. Sul / Fórum / Prefeitura">958</a>
+<a href="/linha/960" data-n="960" title="T. Cruzeiro / Av. das Nações / Jd. Tiradentes">960</a>
+<a href="/linha/970" data-n="970" title="T. Araguaia / Santa Luzia - via Pq. Industrial">970</a>
+<a href="/linha/971" data-n="971" title="T. Araguaia / P. Empresarial / T. Veiga Jd. / T. Garavelo">971</a>
+<a href="/linha/972" data-n="972" title="T. Araguaia / Serra Dourada / T. Maranata">972</a>
+<a href="/linha/973" data-n="973" title="T. Cruzeiro / Jardim Tiradentes / T. Maranata">973</a>
+<a href="/linha/974" data-n="974" title="T. Cruzeiro / Santa Luzia / PC Trindade">974</a>
+<a href="/linha/975" data-n="975" title="T. Veiga Jardim / IFG / T. Araguaia / Pq. Industrial">975</a>
+<a href="/linha/983" data-n="983" title="T. Senador Canedo / GO-020 / Flamboyant">983</a>
+<a href="/linha/989" data-n="989" title="Direto / Praça Cívica / Oscar Niemeyer">989</a>
+<a href="/linha/990" data-n="990" title="T. Bíblia / Praça Cívica / Oscar Niemeyer">990</a>
+<a href="/linha/991" data-n="991" title="T. Isidória / Flamboyant Oscar Niemeyer">991</a>
+<a href="/linha/992" data-n="992" title="Direto - Carnaval / Av. 85 - T. Isidória">992</a>
+<a href="/linha/993" data-n="993" title="Direto - Carnaval / Av. 85 - T. Praça da Bíblia">993</a>
+<a href="/linha/NS1" data-n="NS1" title="T. Veiga Jardim / Paulo Garcia">NS1</a>
+<a href="/linha/NS2" data-n="NS2" title="T. Veiga Jardim / T. Paulo Garcia semiexpressa">NS2</a>
+<a href="/linha/NS3" data-n="NS3" title="Pq. Atheneu / T. Paulo Garcia">NS3</a>
+<a href="/linha/NS4" data-n="NS4" title="T. R. do Bosque / Praça Cívica">NS4</a>
+<a href="/linha/NS5" data-n="NS5" title="T. Rec. do Bosque / T. Paulo Garcia">NS5</a>
+<a href="/linha/MGP1" data-n="MGP1" title="T. Paulo Garcia / Autódromo via Hotéis" class="g">MGP1</a>
+<a href="/linha/MGP2" data-n="MGP2" title="Praça Cívica / Autódromo" class="g">MGP2</a>
+<a href="/linha/MGP3" data-n="MGP3" title="T. Isidória / Autódromo via Flamboyant" class="g">MGP3</a>
+<a href="/linha/MGP4" data-n="MGP4" title="T. Bíblia / Autódromo via Paço Municipal" class="g">MGP4</a>
+<a href="/linha/MGP5" data-n="MGP5" title="Serra Dourada / Autódromo" class="g">MGP5</a>
+<a href="/linha/MGP6" data-n="MGP6" title="Paço Municipal / Autódromo" class="g">MGP6</a>
+<a href="/linha/MGP7" data-n="MGP7" title="Oscar Niemeyer / Autódromo" class="g">MGP7</a>
+<a href="/linha/MGP8" data-n="MGP8" title="UNIP / Autódromo" class="g">MGP8</a></nav>
+<p class="depois">O risco laranja é a sua. Para achar pelo nome, <a href="/linhas">abra a lista com busca</a>.</p></details></div></section>
+
+<section class="duvidas" id="duvidas"><div class="cx duas"><h2>Dúvidas</h2><div class="perguntas"><div><h3>É o aplicativo da RMTC?</h3><p>Não. O Linha Certa é um projeto independente, feito com as linhas, os pontos e as previsões que a RMTC publica.</p></div>
+<div><h3>Quanto custa?</h3><p>Nada. Também não pede cadastro nem mostra propaganda.</p></div>
+<div><h3>Funciona sem internet?</h3><p>Sim, depois da primeira vez. Só a previsão ao vivo e o link da viagem precisam de sinal.</p></div>
+<div><h3>A hora de chegada é exata?</h3><p>É uma estimativa. Chuva, trânsito e desvio mudam a conta, e o app refaz no caminho.</p></div></div></div></section>
+
+<section class="final" id="baixar"><div class="cx"><div class="fecho"><h2>Ponto<br>final</h2>
+<div class="bola"><p class="gratis">Grátis, sem cadastro e sem propaganda.</p><a class="bt claro" href="/baixar">Baixar para Android</a><p>11 MB. Android 7 ou mais novo.</p></div>
+<div class="qr so-gr"><svg viewBox="0 0 29 29" aria-hidden="true" class="segno"><path class="qrline" stroke="#1a2130" d="M0 0.5h7m3 0h5m1 0h1m1 0h2m2 0h7m-29 1h1m5 0h1m1 0h2m1 0h1m2 0h2m1 0h4m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h2m1 0h1m2 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m1 0h4m2 0h2m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h1m1 0h1m2 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m2 0h3m1 0h1m1 0h1m3 0h2m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-20 1h3m1 0h2m2 0h3m-20 1h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h2m1 0h1m2 0h2m1 0h1m3 0h1m2 0h1m-27 1h2m1 0h2m5 0h2m1 0h1m1 0h1m3 0h3m2 0h1m2 0h1m-27 1h1m2 0h2m1 0h3m1 0h2m3 0h1m2 0h1m1 0h1m1 0h1m1 0h3m-28 1h1m1 0h1m3 0h5m3 0h1m1 0h1m1 0h1m3 0h2m2 0h1m-27 1h3m1 0h2m1 0h2m6 0h2m3 0h2m2 0h1m1 0h2m-19 1h2m1 0h1m2 0h2m2 0h3m2 0h1m2 0h1m-27 1h3m1 0h2m1 0h4m1 0h1m1 0h1m3 0h1m1 0h1m2 0h1m1 0h2m-29 1h1m3 0h2m1 0h1m5 0h3m1 0h1m2 0h1m1 0h1m1 0h2m1 0h1m-25 1h1m2 0h1m2 0h1m1 0h1m2 0h2m1 0h1m1 0h4m2 0h1m1 0h2m-26 1h2m3 0h1m2 0h1m2 0h1m1 0h2m3 0h2m2 0h2m1 0h1m-29 1h1m1 0h1m3 0h1m1 0h1m2 0h1m1 0h1m7 0h4m2 0h2m-28 1h4m3 0h3m1 0h1m2 0h1m1 0h3m3 0h3m1 0h1m-28 1h1m1 0h2m1 0h2m1 0h1m6 0h3m2 0h5m-17 1h1m1 0h2m1 0h1m2 0h5m3 0h1m1 0h3m-29 1h7m3 0h3m1 0h1m2 0h1m1 0h2m1 0h1m1 0h2m1 0h2m-29 1h1m5 0h1m5 0h4m1 0h1m2 0h1m3 0h2m2 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h3m1 0h1m1 0h3m1 0h5m3 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m3 0h2m1 0h1m2 0h1m3 0h2m1 0h3m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h2m1 0h2m1 0h2m1 0h3m1 0h3m2 0h1m-29 1h1m5 0h1m4 0h2m4 0h2m1 0h2m1 0h1m3 0h1m-28 1h7m1 0h1m1 0h2m4 0h2m1 0h2m2 0h1m3 0h2"/></svg><p>Aponte a câmera do celular para baixar por ele.</p></div></div>
+<p class="iphone"><strong>No iPhone:</strong> abra esta página no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.</p></div></section>
+</main>
+<footer class="rodape"><div class="cx"><p>Linhas, pontos, horários e previsões: RMTC, dados de 24/12/2026. Mapa: colaboradores do OpenStreetMap, IBGE e Overture Maps. O Linha Certa não é um serviço da RMTC.</p>
+<ul><li><a href="/app">Mapa</a></li><li><a href="/linhas">Linhas</a></li><li><a href="/terminais">Terminais</a></li><li><a href="/baixar">Baixar</a></li><li><a href="/privacidade">Privacidade</a></li><li><a href="/creditos">Créditos</a></li></ul></div></footer>
+</body>
+</html>
