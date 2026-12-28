@@ -465,10 +465,11 @@ function prettyDest(s) {
 }
 
 // "no Terminal Praça A", "na Rua 5", "em Trindade"
-const NO = /^(Terminal|Setor|Residencial|Res\.|Jardim|Jd\.|Parque|Pq\.|Condomínio|Conjunto|Cj\.|Bairro|Ponto|Hospital|Shopping|Centro|Colégio|Mercado|Supermercado|Posto|Clube|Aeroporto|Estádio|Instituto|Cemitério|Viaduto|Acesso|Anel|Eixo|Loteamento|Recanto|Restaurante|Bar|Banco|Hotel|CAIS|CMEI|CRAS|Tribunal|Fórum|Cartório|Campus|Núcleo|Edifício|Laboratório|Ginásio|Teatro|Museu|Memorial|Ministério|Consultório|Salão|Sítio|Distrito|Povoado|Largo|Beco)\b/i;
-const NA = /^(Rua|Avenida|Av\.|Praça|Pç\.|Alameda|Vila|Vl\.|Estação|Galeria|Travessa|Rodovia|Via|Marginal|Estrada|Igreja|Escola|Faculdade|Universidade|Farmácia|Drogaria|Padaria|Panificadora|Clínica|Loja|Auto ?escola|Academia|Feira|Chácara|Fazenda|Viela|Quadra|UPA|UBS|UFG|PUC|Lanchonete|Pizzaria|Oficina|Secretaria|Prefeitura|Câmara|Delegacia|Creche|Paróquia|Capela|Assembleia|Associação|Casa|Biblioteca|Rodoviária|Unidade|Distribuidora|Barbearia|Papelaria|Pista|Entrada|Saída|Plataforma)\b/i;
-const inAt = s => (NO.test(s) ? 'no ' : NA.test(s) ? 'na ' : 'em ') + s;
-const ofAt = s => (NO.test(s) ? 'do ' : NA.test(s) ? 'da ' : 'de ') + s;
+const NO = /^(Terminal|Setor|Residencial|Res\.|Jardim|Jd\.|Parque|Pq\.|Condomínio|Conjunto|Cj\.|Bairro|Ponto|Hospital|Shopping|Centro|Colégio|Mercado|Supermercado|Posto|Clube|Aeroporto|Estádio|Instituto|Cemitério|Viaduto|Acesso|Anel|Eixo|Loteamento|Recanto|Restaurante|Bar|Banco|Hotel|CAIS|CMEI|CRAS|Tribunal|Fórum|Cartório|Campus|Núcleo|Edifício|Laboratório|Ginásio|Teatro|Museu|Memorial|Ministério|Consultório|Salão|Escritório|Trabalho|Serviço|Curso|Estágio|Treino|Médico|Dentista|Apartamento|Prédio|Sítio|Distrito|Povoado|Largo|Beco)\b/i;
+const NA = /^(Rua|Avenida|Av\.|Praça|Pç\.|Alameda|Vila|Vl\.|Estação|Galeria|Travessa|Rodovia|Via|Marginal|Estrada|Igreja|Escola|Faculdade|Universidade|Farmácia|Drogaria|Padaria|Panificadora|Clínica|Loja|Auto ?escola|Academia|Feira|Chácara|Fazenda|Viela|Quadra|UPA|UBS|UFG|PUC|Lanchonete|Pizzaria|Oficina|Secretaria|Prefeitura|Câmara|Delegacia|Creche|Paróquia|Capela|Assembleia|Associação|Casa|Biblioteca|Rodoviária|Empresa|Firma|Obra|Natação|Unidade|Distribuidora|Barbearia|Papelaria|Pista|Entrada|Saída|Plataforma)\b/i;
+// os lugares que a pessoa guardou: "em casa", "do trabalho". Casa, sozinha, não leva artigo
+const CASA = /^casa$/i, TRAB = /^(trabalho|serviço)$/i, com = (o, a, sem) => s => CASA.test(s) ? sem + 'casa' : (NO.test(s) ? o : NA.test(s) ? a : sem) + (TRAB.test(s) ? s.toLowerCase() : s);
+const inAt = com('no ', 'na ', 'em '), ofAt = com('do ', 'da ', 'de '), toAt = com('para o ', 'para a ', 'para '), ate = com('até o ', 'até a ', 'até '), ateAt = s => CASA.test(s) ? 'até em casa' : ate(s);
 
 // ---------- polilinha compacta (algoritmo do Google) ----------
 function encodePoly(pts, prec) {
@@ -586,7 +587,7 @@ async function unseal(key, str) {
 }
 
 const LCG = {
-  dist, bearing, measure, project, passes, locate, turn, pointAt, headingAt, slice, simplify, lineKey, prettyDest, inAt, ofAt, encodePoly, decodePoly,
+  dist, bearing, measure, project, passes, locate, turn, pointAt, headingAt, slice, simplify, lineKey, prettyDest, inAt, ofAt, toAt, ateAt, encodePoly, decodePoly,
   b64u, unb64u, b32, newCode, newOwn, ownCode, codeAge, fromCode, parseLink, linkFor, importKey, seal, unseal, TOPIC_RE, KEY_RE, CODE_RE
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCG;
@@ -794,9 +795,42 @@ function terminals() {
 }
 const linesAt = i => { const s = new Set(); for (const [l] of N.S.at[i]) s.add(l); return Array.from(s).map(l => N.L[l]); };
 
+// ---------- em que ponto a pessoa está ----------
+// linhas que levam dali para outro ponto. Um terminal tem pontos só de desembarque, onde ninguém espera ônibus: neles não há nenhuma
+const embarca = i => { const s = new Set(); for (const [l, d, k] of N.S.at[i]) if (k < N.L[l].p[d].st.length - 1) s.add(l); return Array.from(s).map(l => N.L[l]); };
+/* As plataformas do terminal onde a pessoa está, da mais provável para a menos: [{ i, d: metros, p: chance }]; null se ela não está em um.
+   Elas ficam a 12 a 20 metros uma da outra, e o GPS erra isso ou mais: só pela distância, com erro de 12 metros, o app acerta menos da
+   metade das vezes. Por isso o costume da pessoa também conta. peso(i): quantas vezes mais provável é ela esperar nesta do que em outra */
+function plataformas(la, lo, acc, peso) {
+  const e = Math.max(8, acc * .8), a = near(la, lo, 40, Math.min(90, 30 + 1.5 * e)).find(q => embarca(q.i).length); // e: o erro em cada direção. Embaixo de telhado ele é maior do que o celular diz
+  if (!a || N.tm[a.i] < 0) return null;
+  const V = N.T[N.tm[a.i]].st.filter(i => embarca(i).length).map(i => { const d = G.dist(la, lo, N.S.lat[i], N.S.lon[i]); return { i, d, p: Math.exp((a.d * a.d - d * d) / (2 * e * e)) * (peso ? peso(i) : 1) }; });
+  const s = V.reduce((n, q) => n + q.p, 0); V.forEach(q => { q.p /= s; });
+  return V.sort((x, y) => y.p - x.p || x.d - y.d);
+}
+// O costume: linhas e pontos favoritos, a última linha aberta, [número, há quantos minutos], e quantas vezes a pessoa já esperou em cada ponto (ida)
+function costume({ fav = [], favp = [], rec = null, ida = {} }) {
+  return i => {
+    const L = embarca(i).map(l => l.n), id = N.S.id[i];
+    return (L.some(n => fav.includes(n)) || favp.includes(id) ? 6 : 1) * (rec && L.includes(rec[0]) ? rec[1] < 60 ? 8 : 2 : 1) * (1 + 4 * Math.min(5, ida[id] || 0));
+  };
+}
+
 // ---------- como chegar ----------
 const WALK = 80; // m por minuto a pé (perto do ritmo usado pelo Google)
 const DET = 1.3; // a pé, o caminho pela rua é maior que a linha reta
+// em qual ponto da linha (do ponto de em diante) descer para chegar antes a um lugar { lat, lon }, contando o ônibus e o trecho a pé pelas ruas:
+// { k, t, m }, com m metros a pé. A linha reta escolhe os candidatos e a rua decide entre os 4 melhores: só com a linha reta, 1 escolha em cada 20
+// custava 5 min ou mais, porque um rio, um muro ou uma rodovia não aparecem nela. null: a linha não passa a menos de 2,5 km dele, ou ir a pé desde o
+// ponto de embarque, que é o anterior a de, demora menos. dentro: já está no ônibus. anda: quem calcula o caminho a pé (o app guarda os que já fez)
+function desceEm(p, de, o, dentro, anda) {
+  const a = Math.max(0, de - 1), m = k => G.dist(N.S.lat[p.st[k]], N.S.lon[p.st[k]], o.lat, o.lon) * DET, poe = (k, m) => ({ k, m, t: ride(p, a, k) + m / WALK }), K = [];
+  for (let k = a + 1; k < p.st.length; k++) if (m(k) <= 2500 * DET) K.push(poe(k, m(k)));
+  if (!K.length) return null;
+  K.sort((x, y) => x.t - y.t); let P = K.filter((x, i) => i < 4 && x.t < K[0].t + 5); const R = P.map(x => (anda || walkRoute)(stop(p.st[x.k]), o));
+  if (!R.some(r => r.wait)) P = P.map((x, i) => poe(x.k, R[i].len)).sort((x, y) => x.t - y.t); // sem as ruas da área, fica a linha reta para todos
+  return dentro || m(a) / WALK > P[0].t ? P[0] : null;
+}
 // velocidade média com as paradas, em m por minuto: [cidade, rodovia]. A da noite foi medida nas previsões da RMTC
 // (24/12/2026). As do dia foram acertadas pela duração publicada das viagens das linhas 113, 281, 019 e 526
 function speeds(c) { const h = (c.min / 60) % 24; return h >= 20 || h < 6 ? [417, 790] : c.k !== 'u' ? [380, 680] : (h >= 6 && h < 9) || (h >= 16 && h < 19) ? [283, 480] : [335, 590]; }
@@ -909,6 +943,8 @@ function timeIt(o, d, legs, c) {
   return { t, legs, end, walk, cost: t + (legs.length - 1) * 6 + (pw(walk / WALK) - walk / WALK) };
 }
 const keyOf = x => x.legs.map(g => [g.p.L.n].concat(g.tw.map(y => y.p.L.n)).sort().join('/')).join('>');
+const servem = x => x.legs.map(g => new Set([g.p.L.n, ...g.tw.map(z => z.p.L.n)])); // as linhas que servem em cada trecho
+const repete = Z => Z.some((a, i) => Z.slice(i + 1).some(b => Array.from(b).some(n => a.has(n)))); // troca à toa: a mesma linha já faria os dois trechos
 // junta as opções de várias buscas: a melhor, e as que existem sem cada uma das linhas dela
 function gather(o, d, src, eg, c, K, ban, tail, cut) {
   const pool = new Map(), add = (B, from) => { for (const legs of explore(from || src, eg, c, B, K, cut)) { const x = timeIt(o, d, tail ? legs.concat(tail(legs)) : legs, c), k = keyOf(x), z = pool.get(k); if (!z || x.cost < z.cost) pool.set(k, x); } };
@@ -922,20 +958,33 @@ function gather(o, d, src, eg, c, K, ban, tail, cut) {
   const lim = pool.size ? rank()[0].cost * 1.45 + 15 : 0, out = [];
   for (const x of rank()) {
     if (x.cost > lim || out.length >= 6) break;
-    const Z = x.legs.map(g => new Set([g.p.L.n, ...g.tw.map(z => z.p.L.n)]));
-    // troca à toa: a mesma linha já faria os dois trechos
-    if (Z.some((a, i) => Z.slice(i + 1).some(b => Array.from(b).some(n => a.has(n))))) continue;
+    const Z = servem(x);
+    if (repete(Z)) continue;
     // não repete uma opção melhor com uma troca a mais, a não ser que a pessoa ande bem menos
     if (out.some(y => y.legs.length < x.legs.length && y.legs.every(g => Z.some(z => z.has(g.p.L.n))) && y.walk - x.walk < 450)) continue;
     out.push(x);
   }
   return out;
 }
-// d: destino { lat, lon } ou { p } para chegar até uma linha (sentido p). opt.at: hora de sair (ms)
+/* A melhor opção quase nunca sai do ponto mais perto da pessoa. Então a procura desce a escada: de novo, só com os pontos mais perto que o da
+   melhor, e outra vez, até o mais perto de todos. O que presta entra na lista (quem escolhe o destaque é caminho.js), e a viagem do ponto mais
+   perto vai em out.perto, boa ou não, para a tela dizer por que ele não serve. perto: o ponto mais perto pelas ruas, se o app já sabe */
+function degraus(o, d, from, eg, c, K, cut, out, perto) {
+  const P = from.filter(x => embarca(x.i).length), p0 = P.find(x => x.i === perto) || P[0]; if (!p0) return;
+  const emb = x => x.legs[0].p.st[x.legs[0].a], dm = new Map(from.map(x => [x.i, x.d])), lim = Math.min(...out.opts.map(x => x.cost)) * 1.45 + 15, rapida = V => V.reduce((a, x) => x.t < a.t ? x : a);
+  const melhor = S => { let b = null; for (const legs of explore(S.map(x => [x.i, pw(x.d * DET / WALK)]), eg, c, null, K, cut)) { const x = timeIt(o, d, legs, c); if ((!b || x.cost < b.cost) && !repete(servem(x))) b = x; } return b; };
+  const V = out.opts.slice();
+  for (let b = rapida(V), n = 0; b && n < 6; n++) {
+    const S = P.filter(x => x.d < dm.get(emb(b)) - 40); if (!S.length) break;
+    b = melhor(S); if (b && !V.some(y => emb(y) === emb(b) && keyOf(y) === keyOf(b))) { V.push(b); if (b.cost <= lim) out.opts.push(b); }
+  }
+  const dele = V.filter(x => emb(x) === p0.i); out.perto = { i: p0.i, d: p0.d, x: dele.length ? rapida(dele) : melhor([p0]) };
+}
+// d: destino { lat, lon } ou { p } para chegar até uma linha (sentido p). opt.at: hora de sair (ms); opt.de: só saindo destes pontos
 function plan(o, d, opt) {
   opt = opt || {};
   const c = opt.clock || clock(opt.at), K = opt.k || 4, R = opt.r || 1500;
-  const from = near(o.lat, o.lon, 260, R), src = from.map(x => [x.i, pw(x.d * DET / WALK)]);
+  const from = near(o.lat, o.lon, 260, R).filter(x => !opt.de || opt.de.includes(x.i)), src = from.map(x => [x.i, pw(x.d * DET / WALK)]);
   const eg = new Map(), kOf = new Map(), direct = d.p ? null : G.dist(o.lat, o.lon, d.lat, d.lon) * DET;
   let ban = null, tail = null, to = null;
   if (d.p) { // qualquer ponto da linha serve para embarcar nela, menos o último
@@ -959,6 +1008,7 @@ function plan(o, d, opt) {
       if (z.opts.length) return Object.assign(z, { closed: 1, at: ms });
     }
   }
+  if (!d.p && !opt.de && out.opts.length) degraus(o, d, from, eg, c, K, opt.cut, out, opt.perto);
   // o que cada opção tem de melhor
   out.opts.sort((a, b) => a.t - b.t);
   if (out.opts.length > 1) {
@@ -1116,13 +1166,14 @@ async function setEstSlow(E) {
 }
 const ready = () => ({ lug: !!IX.h, est: !!IX.e });
 const lineOf = (x, p) => { let lo = 0, hi = x.n; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (x.st[m] <= p) lo = m; else hi = m; } return lo; };
-function scan(x, toks, hoodOk, cap) {
-  // procura pela palavra mais longa e confere as outras no nome (ou no setor)
-  const order = toks.slice().sort((a, b) => b.length - a.length), out = [];
+const VIA = new Set(['rua', 'avenida', 'alameda', 'travessa', 'viela', 'praca', 'rodovia', 'estrada', 'via']);
+function scan(x, toks, hoodOk, cap, o) {
+  // procura pela palavra mais longa ("rua" por último, que está em quase tudo) e confere as outras no nome (ou no setor)
+  const order = toks.slice().sort((a, b) => VIA.has(a) - VIA.has(b) || b.length - a.length), out = [], lim = o ? 8000 : cap;
   for (const key of order) {
     const k = ' ' + key, others = toks.filter(t => t !== key);
     let p = -1, last = -1, tries = 0;
-    while ((p = x.b.indexOf(k, p + 1)) >= 0 && out.length < cap && tries++ < 60000) {
+    while ((p = x.b.indexOf(k, p + 1)) >= 0 && out.length < lim && tries++ < 60000) {
       const i = lineOf(x, p);
       if (i === last) continue;
       last = i;
@@ -1131,7 +1182,10 @@ function scan(x, toks, hoodOk, cap) {
     }
     if (out.length || !hoodOk) break;
   }
-  return out;
+  if (out.length <= cap) return out;
+  // "rua 1" e "farmácia" existem às centenas: ficam as de nome igual e as mais perto da pessoa, e não as primeiras da lista
+  const n = toks.join(' ').length + 1, w = i => (x.st[i + 1] - 1 - x.st[i] === n ? 0 : 1) + ((x.lat[i] - o.lat) ** 2 + (x.lon[i] - o.lon) ** 2) / 9;
+  return out.map(i => [w(i), i]).sort((a, b) => a[0] - b[0]).slice(0, cap).map(a => a[1]);
 }
 // quantas letras mudar para ir de uma palavra à outra (duas letras trocadas de lugar contam como uma)
 function lev(a, b, max) {
@@ -1204,7 +1258,7 @@ const core = (s, ref, city) => {
 };
 // todas as palavras digitadas estão no nome, em outra ordem: vale mais quanto menos palavras sobram
 const sameWords = (nn, z) => { const a = nn.split(' ').filter(w => !SMALL.has(w)), b = z.split(' ').filter(w => !SMALL.has(w)); return b.length > 1 && b.every(t => a.some(w => w.startsWith(t))) ? 40 * b.length / Math.max(a.length, b.length) : 0; };
-const SMALL = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);
+const SMALL = new Set(['de', 'da', 'do', 'dos', 'das', 'e']), semMiudas = q => { const w = q.split(' '), z = w.filter(t => !SMALL.has(t)); return z.some(t => !VIA.has(t)) ? z : w; };
 const BIG = { 'Goiânia': 5, 'Aparecida de Goiânia': 4, 'Trindade': 2, 'Senador Canedo': 2, 'Goianira': 2 };
 // texto que termina com o nome de uma cidade: { head: o resto, i: qual cidade }
 const CITY2 = { 'aparecida de goiania': 'aparecida', 'senador canedo': 'canedo', 'santo antonio de goias': 'santo antonio', 'abadia de goias': 'abadia', 'terezopolis de goias': 'terezopolis', 'bela vista de goias': 'bela vista' };
@@ -1228,7 +1282,7 @@ function search(q, o, max, quick) {
   for (const [a, b] of EQV) for (const [x, y] of [[a, b], [b, a]]) if ((' ' + Q + ' ').includes(' ' + x + ' ') && Qs.length < 4) { const v = (' ' + Q + ' ').replace(' ' + x + ' ', ' ' + y + ' ').trim(); if (!Qs.includes(v)) Qs.push(v); }
   const cityOf = s => s.slice(s.lastIndexOf(', ') + (s.includes(', ') ? 2 : 1)), mc = o && IX.h ? near(o.lat, o.lon, 1, 2500)[0] : null, myCity = mc ? cityOf(stopSub(mc.i)) : '';
   const out = [], dk = (la, lo) => o ? G.dist(o.lat, o.lon, la, lo) / 1000 : 0;
-  const syn = s => nrm(s).split(' ').map(z => SYN[z] || z).join(' ');
+  const syn = s => nrm(s).replace(/\b0+(\d)/g, '$1').split(' ').map(z => SYN[z] || z).join(' ');
   const put = (kind, name, sub, la, lo, w, xtra) => { const nn = syn(name), ci = nrm(cityOf(sub)), st = kind === 'setor', c1 = st || kind === 'terminal' ? nn.replace(/^(terminal|setor|bairro) /, '') : core(nn, false, ci), c2 = kind === 'lugar' || kind === 'terminal' ? core(nn, true, ci) : c1, si = kind === 'cidade' ? CITY2[nn] : name.includes(' - ') ? syn(name.split(' - ')[0]) : ''; out.push(Object.assign({ kind, name, sub, lat: la, lon: lo, w, x: xtra, sc: w + (Qs.reduce((m, z) => Math.max(m, nn === z ? 60 : [c1, c2, si && core(si)].includes(core(z)) ? (c1 === z || c2 === z) && !KIND.has(z) && nn.endsWith(' de ' + ci) ? myCity && ci === nrm(myCity) ? 72 : 64 : 50 : st && nn.replace(/^(jardim|parque|vila|residencial|conjunto|loteamento) /, '') === z ? 36 : nn.startsWith(z + ' ') ? 26 : nn.startsWith(z) ? 18 : (' ' + nn).includes(' ' + z) ? 14 : sameWords(nn, z)), 0)) + (BIG[cityOf(sub)] || 0) + (myCity && cityOf(sub) === myCity ? 5 : 0) - Math.min(24, dk(la, lo) * .8) - nn.length * .12 }, xtra)); };
   // na busca de um app de ônibus, "isidória" e "praça a" são os terminais
   for (const T of N.T) { const nt = syn(T.name), w = nt.split(' '), qq = toks; if (qq.every(t => w.some(z => like(t, z))) && qq.some(t => t !== 'terminal' || qq.length === 1)) put('terminal', T.name, 'Terminal de ônibus', T.lat, T.lon, nt === 'terminal ' + Q ? 44 : qq.length === 1 && qq[0] !== 'terminal' ? 30 : 64, { T }); }
@@ -1243,16 +1297,16 @@ function search(q, o, max, quick) {
       if (!exact && H.length < 2 && real.length) { const z = []; IX.hb.forEach((s, i) => { const w = s.split(' '); if (real.every(t => w.some(v => like(t, v)))) z.push(i); }); H = H.concat(z.filter(i => !H.includes(i)).slice(0, 25)); }
       H.forEach(i => put('setor', IX.h.raw[i], city(i), IX.h.lat[i], IX.h.lon[i], 34 + Math.min(8, IX.h.r[i] / 1500)));
       const hoodOk = tk.length > 1;
-      scan(IX.l, tk, hoodOk, 200).forEach(i => put('lugar', IX.l.raw[i], sub(IX.l.h[i]), IX.l.lat[i], IX.l.lon[i], 24 + IX.l.r[i] * 14));
-      scan(IX.r, tk, hoodOk, 400).forEach(i => put('rua', IX.r.raw[i], sub(IX.r.h[i]), IX.r.lat[i], IX.r.lon[i], /^(rua|avenida|alameda|t|c)\b/.test(Q) || /\d/.test(Q) ? 30 : 14));
-      if (IX.e) scan(IX.e, tk, hoodOk, 500).forEach(i => put('estab', IX.e.raw[i], (IX.e.s[IX.e.r[i]] ? IX.e.s[IX.e.r[i]] + ', ' : '') + sub(IX.e.h[i]), IX.e.lat[i], IX.e.lon[i], 15 + ((IX.e.q.charCodeAt(i) || 57) - 55) * 1.2));
+      scan(IX.l, tk, hoodOk, 200, o).forEach(i => put('lugar', IX.l.raw[i], sub(IX.l.h[i]), IX.l.lat[i], IX.l.lon[i], 24 + IX.l.r[i] * 14));
+      scan(IX.r, tk, hoodOk, 400, o).forEach(i => put('rua', IX.r.raw[i], sub(IX.r.h[i]), IX.r.lat[i], IX.r.lon[i], /^(rua|avenida|alameda|t|c)\b/.test(Q) || /\d/.test(Q) ? 30 : 14));
+      if (IX.e) scan(IX.e, tk, hoodOk, 500, o).forEach(i => put('estab', IX.e.raw[i], (IX.e.s[IX.e.r[i]] ? IX.e.s[IX.e.r[i]] + ', ' : '') + sub(IX.e.h[i]), IX.e.lat[i], IX.e.lon[i], 15 + ((IX.e.q.charCodeAt(i) || 57) - 55) * 1.2));
     };
     Qs.forEach(v => run(v.split(' ')));
     // "cartório goianira", "upa de trindade": o que procurar e a cidade
     for (const v of Qs.slice()) {
       const c = cityTail(v); if (!c) continue;
       if (!Qs.includes(c.head)) Qs.push(c.head);
-      for (const [k, x, w] of [['lugar', IX.l, 56], ['estab', IX.e, 48], ['rua', IX.r, 34]]) if (x) scan(x, c.head.split(' '), false, 4000).forEach(i => { if (IX.h.h[x.h[i]] === c.i) put(k, x.raw[i], (k === 'estab' && x.s[x.r[i]] ? x.s[x.r[i]] + ', ' : '') + sub(x.h[i]), x.lat[i], x.lon[i], w); });
+      for (const [k, x, w] of [['lugar', IX.l, 56], ['estab', IX.e, 48], ['rua', IX.r, 34]]) if (x) scan(x, semMiudas(c.head), false, 4000).forEach(i => { if (IX.h.h[x.h[i]] === c.i) put(k, x.raw[i], (k === 'estab' && x.s[x.r[i]] ? x.s[x.r[i]] + ', ' : '') + sub(x.h[i]), x.lat[i], x.lon[i], w); });
     }
     // "Avenida T-63, 1234": sem resultado com o número da casa, procura sem ele
     if (!out.length && toks.length > 1 && /^\d+$/.test(toks[toks.length - 1])) { toks = toks.slice(0, -1); run(toks); }
@@ -1271,7 +1325,7 @@ function search(q, o, max, quick) {
   let fix = '', weak = false;
   if (IX.h && Q.length > 3) {
     const full = (r, tk) => { const z = ' ' + nrm(r.name + ' ' + r.sub).split(' ').map(w => SYN[w] || w).join(' '); return tk.every(t => z.includes(' ' + t)); };
-    const T0 = Q.split(' '), hit = Qs.some(v => { const tk = v.split(' '); return out.some(r => full(r, tk)); });
+    const hit = Qs.some(v => { const tk = v.split(' '); return out.some(r => full(r, tk)); }), T0 = hit ? Q.split(' ') : semMiudas(Q);
     weak = !hit || T0.some(t => t.length > 4 && count(t) > 0 && count(t) < 3); // palavra que só aparece escrita errada
     if (weak && !quick) {
       const A = T0.map(fixes), bad = T0.map((t, i) => A[i].length > 0 && (hit ? count(t) < 3 && !!count(t) && count(A[i][0]) > 60 : !known(t))), tries = [], seen = new Set([Q]);
@@ -1284,6 +1338,9 @@ function search(q, o, max, quick) {
         if (out.some(r => full(r, v))) { fix = v.join(' '); Qs.push(fix); for (const r of out.splice(0)) put(r.kind, r.name, r.sub, r.lat, r.lon, r.w, r.x); break; }
         out.length = n;
       }
+      // "avenida Meco de Faria": é Rua Meco Faria
+      const nm = semMiudas(Q).filter(t => !VIA.has(t));
+      if (!out.length && nm.length && nm.length < T0.length && /[a-z]{4}/.test(nm.join(' '))) { Qs.push(nm.join(' ')); IX.run(nm, true); }
     }
   }
   out.sort((a, b) => b.sc - a.sc);
@@ -1293,7 +1350,7 @@ function search(q, o, max, quick) {
   return res;
 }
 
-const LCN = { load, get N() { return N; }, geom, paradas, nparadas, antesDe, line, stop, stopName, stopSub, near, nearestOn, linesAt, clock, holiday, status, special, hhmm, plan, setMap, get MP() { return MP; }, cell, reader, pts, toX, toY, toLL, WN, walkRoute, setPlaces, setEst, setEstSlow, ready, searchLines, search, nrm, WALK, DET, speeds, ride, rideFrom, sBefore, sAfter, waitAt, termOf, shortAt };
+const LCN = { load, get N() { return N; }, geom, paradas, nparadas, antesDe, line, stop, stopName, stopSub, near, nearestOn, linesAt, embarca, plataformas, costume, clock, holiday, status, special, hhmm, plan, setMap, get MP() { return MP; }, cell, reader, pts, toX, toY, toLL, WN, walkRoute, setPlaces, setEst, setEstSlow, ready, searchLines, search, nrm, WALK, DET, speeds, ride, desceEm, rideFrom, sBefore, sAfter, waitAt, termOf, shortAt };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCN; else root.LCN = LCN;
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
@@ -1417,7 +1474,8 @@ function trilha(N, m, s0, s1, now, ms) {
 }
 
 // ---------- etapas ----------
-// I: partes da viagem, { k: 'w', r: { m }, to } a pé e { k: 'b', p, a, b, tw } de ônibus (tw: outras linhas que servem)
+// I: partes da viagem, { k: 'w', r: { m }, to } a pé e { k: 'b', p, a, b, tw } de ônibus (tw: outras linhas que servem). sem: ela não disse
+// onde vai descer, e b é o fim da linha; aí, sem sinal, não dá para seguir pelo tempo: ela pode ter descido em qualquer ponto
 function cria(I) { return { I, i: 0, phase: '', s: 0, d: 0, fired: {}, F: [], X: [], mov: null, near: {}, hold: {}, volta: null, de: null, b0: null, sg: 0, se: null, mt: 0, ft: 0, t1: 0, end: 0, tA: 0, out: 0, off: 0, fa: 0, far: 0, still: 0, back: 0, lost: false, pk: false, est: false, cego: false, hand: false, foi: false, fim: 0, volt: 0, sid: 0 }; }
 // muda de etapa. o: { t: hora, s: lugar no trajeto, hand: foi a pessoa que disse }
 function vai(N, i, ph, o) {
@@ -1459,21 +1517,32 @@ function tenta(N, now) {
     if (N.I[j].k !== 'b' || (j === N.i && N.phase === 'ride')) continue; n++;
     const r = embarcou(N, j, now); if (r) return Object.assign({ e: 'entrou', i: j }, r);
   }
-  // o app achou que ela desceu, mas o mesmo ônibus seguiu com ela. Se o próximo ônibus passa pela mesma rua, é dele que se trata
-  const u = N.volta, g = u && N.I[u.i], l = atual(N, now, 8000);
+  return segue(N, now);
+}
+// O app achou que ela desceu, mas o mesmo ônibus seguiu com ela. Se o próximo ônibus passa pela mesma rua, é dele que se trata. N.volta: { i: parte da
+// viagem, t: quando, s: em que altura do trajeto, se não foi no ponto de descer }
+function segue(N, now) {
+  const u = N.volta, g = u && N.I[u.i], l = atual(N, now, 8000), meio = !!u && u.s != null;
   if (g && l && now - u.t < 5 * MIN) {
-    const m = C.geom(g.p), sb = g.p.s[g.b], B = C.stop(g.p.st[g.b]), pe = passos(N, now, 8000), nx = N.I.slice(u.i + 1).find(x => x.k === 'b');
-    if (m.len > sb + 130 && G.dist(l.lat, l.lon, B.lat, B.lon) > (term(B.i) ? 220 : 110) + l.acc) {
+    const m = C.geom(g.p), sb = meio ? u.s : g.p.s[g.b], [bla, blo] = meio ? G.pointAt(m, sb) : [C.stop(g.p.st[g.b]).lat, C.stop(g.p.st[g.b]).lon], pe = passos(N, now, 8000), nx = N.I.slice(u.i + 1).find(x => x.k === 'b');
+    if (m.len > sb + 130 && G.dist(l.lat, l.lon, bla, blo) > (!meio && term(g.p.st[g.b]) ? 220 : 110) + l.acc) {
       const so = pe != null && pe < .2, r = trilha(N, m, sb, Math.min(m.len, sb + 4000), now, so ? 11000 : 15000);
-      if (r && r.s > sb + 110 && r.v > (so ? 3.5 : 5) && !(nx && trilha(N, C.geom(nx.p), nx.p.s[nx.a] - 40, C.geom(nx.p).len, now, 10000))) return { e: 'seguiu', i: u.i, s: r.s };
+      if (r && r.s > sb + 110 && r.v > (so ? 3.5 : 5) && !(nx && trilha(N, C.geom(nx.p), nx.p.s[nx.a] - 40, C.geom(nx.p).len, now, 10000))) return { e: 'seguiu', i: u.i, s: r.s, antes: meio };
     }
   }
   return null;
 }
+// no trecho final, a até 120 m do lugar, e há 3 minutos sem sair dali: ela chegou. Dentro do prédio o GPS some, e o lugar pode ter sido
+// guardado um pouco ao lado. Sem isto a viagem, e o link, ficariam abertos com a pessoa já em casa
+function sossegou(N, g, now) {
+  const u = N.F[N.F.length - 1], v = u && now - u.t < 25000 ? vel(N, now, 100000) : null;
+  if (!u || G.dist(u.lat, u.lon, g.to.lat, g.to.lon) > 120 || (v && v.v > .5) || conta(N.mov || { t: 0 }, now, 60000) > .3) { N.fim = 0; return false; }
+  N.fim = N.fim || Math.max(u.t, N.t1); return now - N.fim > 3 * MIN;
+}
 function aPe(N, g, now) {
   const e = tenta(N, now); if (e) return [e];
-  const l = atual(N, now, 25000); if (!l) return [];
-  const m = g.r.m, fim = !N.I[N.i + 1];
+  const l = atual(N, now, 25000), m = g.r.m, fim = !N.I[N.i + 1]; if (fim && sossegou(N, g, now)) return [{ e: 'chegou' }];
+  if (!l) return [];
   if (l.t !== N.ft) {
     N.ft = l.t; const c = G.locate(m, N.s - 40, N.s + .004 * (l.t - N.mt) + 40 + l.acc, l.lat, l.lon, 40 + l.acc * .5);
     if (c) { N.d = c.d; N.mt = l.t; N.off = 0; N.s = Math.max(N.s, c.s); } else { const z = G.project(m, l.lat, l.lon); N.d = z ? z.d : 999; N.off = N.off || l.t; }
@@ -1522,7 +1591,7 @@ function noOnibus(N, g, now) {
       if (N.se >= N.s || N.est) { N.s = N.se; N.back = 0; } else if (N.s - N.se > 60) { if (++N.back >= 4) { N.s = N.se; N.back = 0; if (sb - N.s > 200 && !f.over) f.a0 = 0; } } else N.back = 0;
       N.est = false; if (c.s > sa - 200) N.out = 0; else N.out = N.out || l.t; // sentido contrário
     } else { const z = G.project(m, l.lat, l.lon); N.d = z ? z.d : 999; if (l.acc < 60 && N.d > 120) N.out = N.out || l.t; }
-  } else if (!l && !f.a1 && N.b0 && now > N.mt) { // sem GPS: segue pelo tempo de costume, mas não passa do ponto antes do seu
+  } else if (!l && !f.a1 && N.b0 && now > N.mt && !g.sem) { // sem GPS: segue pelo tempo de costume, mas não passa do ponto antes do seu
     const lim = S[Math.max(g.a, C.antesDe(g.p, g.b))] - 60; if (!N.est) { N.est = true; N.te = N.mt; } N.s = Math.max(N.s, Math.min(lim, C.sAfter(g.p, N.s, (now - N.te) / MIN))); N.te = now;
   }
   // o app achou que ela entrou, mas ela continua perto do ponto de embarque, parada há mais de um minuto e meio ou a pé
@@ -1545,6 +1614,8 @@ function noOnibus(N, g, now) {
     else if (l && dB < 350 && l.acc < 50 && (pe != null && foot && passos(N, now, 20000) >= .7 || (pe == null && N.cego && aPeJa(N, m, l, now)) || (pe == null && N.d > 45 + l.acc && pes(N, now, 35000)))) { N.tA = now; out.push({ e: 'desceu', t: now }); }
     // desceu antes do ponto: meio minuto andando a pé, longe de onde ia descer
     else if (foot && l && l.acc < 50 && dB >= 350 && !N.pk && now - N.t1 > 60000 && !(now < N.hold['d' + N.i]) && passos(N, now, 30000) >= .75 && pes(N, now, 30000)) { N.tA = now - 25000; out.push({ e: 'desceu', t: now - 25000, antes: true }); }
+    // sem o sensor, e sem ela ter dito onde desce: 40 segundos andando devagar para fora da rua do ônibus, ou de volta por ela
+    else if (g.sem && pe == null && l && !N.pk && now - N.t1 > 60000 && !(now < N.hold['d' + N.i]) && (N.sid = aPeJa(N, m, l, now) ? N.sid || now : 0) && now - N.sid > 40000) { N.tA = N.sid - 25000; out.push({ e: 'desceu', t: N.tA, antes: true }); }
     else if (n === 1 && !f.a1) { f.a1 = f.a2 = 1; out.push({ e: 'aviso', n: 1 }); }
     else if (n === 2 && !f.a2) { f.a2 = 1; out.push({ e: 'aviso', n: 2 }); }
     return out;
@@ -1570,7 +1641,7 @@ function noDestino(N, now) {
 }
 /* o que mudou desde a última batida (uma por segundo):
    ponto: chegou no ponto · entrou: { i, s, t, R: linhas possíveis } · aviso: { n } faltam n pontos · aqui: é o ponto de descer
-   engano: não tinha entrado · saiu: o ônibus em que ela já estava saiu do ponto · desceu: { t, over: depois do ponto, antes: antes dele } · passou: passou do ponto · seguiu: não tinha descido · fora: saiu do caminho a pé · chegou: fim */
+   engano: não tinha entrado · saiu: o ônibus em que ela já estava saiu do ponto · desceu: { t, over: depois do ponto, antes: antes dele } · passou: passou do ponto · seguiu: não tinha descido, e passou do ponto (antes: ainda não chegou nele) · fora: saiu do caminho a pé · chegou: fim */
 function bate(N, now) {
   const g = N.I[N.i]; if (!g) return [];
   aprende(N, now);
@@ -1584,7 +1655,7 @@ function aplica(N, e, now) {
   else if (e.e === 'entrou') { const de = [i, N.phase, N.s]; vai(N, e.i, 'ride', { t: now, s: e.s }); N.volta = null; N.de = de; }
   else if (e.e === 'engano') { const [i0, ph, s] = N.de || [i, 'wait', 0]; vai(N, i0, ph, { t: now }); if (ph === 'walk') N.s = N.sg = s; N.hold[i] = now + 15000; }
   else if (e.e === 'desceu') { vai(N, i + 1, 'wait', { t: now }); N.volta = { i, t: now }; const j = N.I.findIndex((g, k) => k > i && g.k === 'b'); if (j > 0) N.hold[j] = now + 25000; }
-  else if (e.e === 'seguiu') { vai(N, e.i, 'ride', { t: now, s: e.s }); Object.assign(N.fired, { a0: 1, a1: 1, a2: 1, over: 1 }); N.end = now; N.volta = null; }
+  else if (e.e === 'seguiu') { vai(N, e.i, 'ride', { t: now, s: e.s }); if (!e.antes) { Object.assign(N.fired, { a0: 1, a1: 1, a2: 1, over: 1 }); N.end = now; } N.volta = null; }
   else if (e.e === 'chegou') vai(N, N.I.length, '', { t: now });
 }
 // A faixa onde o ônibus para neste ponto: o trajeto dele de 60 m antes a 40 m depois. Devolve a quantos metros dela a pessoa está
@@ -1609,7 +1680,7 @@ function situacao(N, now) {
   return N.phase === 'wait' && N.far ? ['longe', N.fa] : null;
 }
 
-const LCE = { cria, vai, aplica, sente, anota, conta, passos, balanco, posicao, vel, trilha, bate, situacao, faixa, faltam, term };
+const LCE = { cria, vai, aplica, sente, anota, conta, passos, balanco, posicao, vel, trilha, bate, segue, situacao, faixa, faltam, term };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCE; else root.LCE = LCE;
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
@@ -1620,6 +1691,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LCE; else 
      st: walk, wait, ride ou off · i: parte de agora · L: partes, ['w', até onde] ou ['b', linha, cor, letreiro, onde entra, onde desce, outras linhas]
      H: o que aconteceu, [código, segundos, linha, lugar, 1 se só dá para dizer que saiu nele] · P: hora de entrar e de sair de cada parte, a partir da de agora, em minutos
      velho: o celular parou de mandar (só na página do link): em vez de "agora", a hora da última notícia
+     m: quantos metros faltam a pé, nesta parte · to: o lugar aonde ela vai, [nome, lat, lon]
      B: a previsão do ônibus que ela espera, [minutos, ao vivo ou pela tabela] · q: situação, [saindo, parado, fora, passou, longe, saida ou dentro, desde quando] · left: paradas até descer · eta */
 (function (root) {
 'use strict';
@@ -1630,6 +1702,7 @@ const hm = ms => FMT.format(new Date(ms));
 const num = v => typeof v === 'number' && isFinite(v);
 const cor = c => /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : '#25324b';
 const mn = t => { t = Math.max(1, Math.round(t)); return t < 60 ? t + ' min' : Math.floor(t / 60) + ' h' + (t % 60 ? ' ' + String(t % 60).padStart(2, '0') : ''); };
+const fm = m => m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 // "113", "113 ou 118", "113, 116 ou 118"
 const ou = g => { const a = [g[1]].concat(String(g[6] || '').split(' ').filter(Boolean)); return a.length < 2 ? String(a[0]) : a.slice(0, -1).join(', ') + ' ou ' + a[a.length - 1]; };
 // para entrar no ônibus a plataforma importa; para descer, basta o terminal
@@ -1639,12 +1712,16 @@ const lista = v => Array.isArray(v) ? v.filter(Array.isArray) : [];
 const previsto = (x, frase) => !x.B || !num(x.B[0]) ? '' : x.B[0] * 6e4 < x.t - 9e4 ? `Era para ${frase === 'Sai' ? 'sair' : 'passar'} às ${hm(x.B[0] * 6e4)}` : x.B[1] ? `${frase} às ${hm(x.B[0] * 6e4)}` : `Pela tabela, ${frase[0].toLowerCase()}${frase.slice(1)} perto das ${hm(x.B[0] * 6e4)}`;
 const junta = (...a) => a.filter(Boolean).join('. ');
 
+// já desceu do último ônibus, mas não disse para onde vai a pé: a viagem ainda não acabou (app.js, noFim)
+const foraJa = x => { const H = lista(x.H), u = H[H.length - 1]; return x.st === 'off' && !!u && u[0] === 'd'; };
 // onde a pessoa está agora: { n: linha, c: cor, ic: desenho, b: frase, s: detalhe }
 function agora(x) {
   const L = lista(x.L), g = L[x.i] || [], nx = L.slice(x.i + 1).find(z => z[0] === 'b'), q = Array.isArray(x.q) ? x.q : [], n = g[1], c = cor(g[2]);
-  if (x.st === 'walk') return nx ? { ic: 'walk', b: `Andando até o ponto do ${ou(nx)}`, s: junta(onde(g[1]), previsto(x, 'O ônibus passa')) } : { ic: 'walk', b: 'Andando até o destino', s: g[1] || '' };
+  const vai = g[1] || (x.to && x.to[0]) || 'destino'; // só vale no último trecho a pé
+  if (x.st === 'walk') return nx ? { ic: 'walk', b: `Andando até o ponto do ${ou(nx)}`, s: junta(onde(g[1]), previsto(x, 'O ônibus passa')) } : { ic: 'walk', b: `A caminho ${vai === 'destino' ? 'do destino' : G.ofAt(vai)}, a pé`, s: !num(x.m) ? '' : x.m < 25 ? 'Chegando' : 'Faltam ' + fm(x.m) };
   if (g[0] !== 'b') return { ic: 'bus', b: 'A caminho', s: '' };
   if (x.st === 'wait') return q[0] === 'dentro' ? { n, c, b: `Parece que entrou no ${ou(g)}`, s: junta('O ônibus ainda não saiu', previsto(x, 'Sai')) } : q[0] === 'longe' ? { ic: 'walk', b: `Longe do ponto do ${ou(g)}`, s: onde(g[4]) } : q[0] === 'saida' ? { n, c, b: `${/^Terminal/.test(g[4]) ? 'No terminal' : 'No ponto'}, esperando o ${ou(g)} sair`, s: junta(onde(g[4]), previsto(x, 'Sai')) } : { n, c, b: `Fora do ônibus, esperando o ${ou(g)}`, s: junta(onde(g[4]), previsto(x, 'Passa')) };
+  if (foraJa(x)) return { ic: 'walk', b: `Desceu do ${n}`, s: aqui(lista(x.H).pop()[3] || g[5]) };
   if (x.st === 'off' && q[0] === 'passou') return { n, c, b: `Dentro do ${n}, passou do ponto`, s: 'Desce no próximo' };
   if (x.st === 'off') return { n, c, b: 'Chegou ' + G.inAt(aqui(g[5])), s: `Descendo do ${n}` };
   const falta = !g[5] ? '' : !num(x.left) ? 'Desce ' + G.inAt(aqui(g[5])) : x.left <= 1 ? 'Desce no próximo ponto, ' + aqui(g[5]) : `Faltam ${x.left} pontos para descer ${G.inAt(aqui(g[5]))}`;
@@ -1678,8 +1755,133 @@ function passos(x) {
 const li = r => `<li class="${r.k}${r.al ? ' al' : ''}"${r.c ? ` style="--c:${cor(r.c)}"` : ''}><span class="h">${r.t ? hm(r.t) : r.k === 'agora' ? 'agora' : ''}</span><i></i><span class="q"><b>${esc(r.b)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ''}</span></li>`;
 const html = R => `<ol class="pp">${R.map(li).join('')}</ol>`;
 
-const LCD = { agora, fato, feitos, passos, html, hm, mn, onde, aqui };
+const LCD = { agora, foraJa, fato, feitos, passos, html, hm, mn, fm, onde, aqui };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCD; else root.LCD = LCD;
+})(typeof window !== 'undefined' ? window : globalThis);
+;
+/* Linha ✓ — a pessoa disse para onde vai: qual ponto mostrar em destaque e o caminho inteiro explicado, para quem nunca andou de ônibus.
+   As rotas vêm de net.js (plan). Não toca na tela nem na rede: app.js mostra o que sai daqui. Roda no navegador (window.LCK) e no Node. */
+(function (root) {
+'use strict';
+const NODE = typeof require === 'function' && typeof module !== 'undefined', G = NODE ? require('./geo.js') : root.LCG, D = NODE ? require('./diario.js') : root.LCD;
+const WALK = 80; // m por minuto a pé, como em net.js
+
+/* Qual das opções mostrar. V: [{ w: metros a pé até o ponto, t: minutos no total, n: quantos ônibus, a: metros a pé na viagem toda }].
+   A pessoa pede o ponto mais perto que leva até lá, mas só isso estraga a viagem: em 199 sorteadas (28/12/2026), em 134 a mais rápida não
+   sai do ponto mais perto, e nelas insistir nele custa 12 minutos a mais no caso do meio, e 63 no pior. Então o ponto mais perto ganha
+   enquanto a viagem não fica mais de 10 minutos maior que a mais rápida, e na proporção do que ela deixa de andar */
+function destaque(V) {
+  let f = 0; V.forEach((x, i) => { if (x.t < V[f].t) f = i; });
+  const F = V[f], serve = x => { const m = F.w - x.w; return m > 0 && x.t - F.t <= Math.min(10, 2 * m / WALK + (m >= 150 ? 3 : 0)) && (x.n <= F.n || m >= 400) && x.a <= F.a + 100; };
+  const A = V.map((x, i) => i).filter(i => i !== f && serve(V[i])); if (!A.length) return f;
+  const w0 = Math.min(...A.map(i => V[i].w)); return A.filter(i => V[i].w < w0 + 30).reduce((a, i) => V[i].t < V[a].t ? i : a); // distância quase igual: o mais rápido
+}
+const emb = x => x.legs[0].p.st[x.legs[0].a];
+const nums = g => [g.p].concat((g.tw || []).map(q => q.p)).map(p => p.L.n);
+const ou = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' ou ' + a[a.length - 1];
+const mais = n => n + (n === 1 ? ' troca' : ' trocas') + ' a mais';
+/* O ponto mais perto da pessoa não é o do destaque: por quê. x: a opção em destaque; perto: { i, d, x } (plan); m: metros até ele pelas ruas.
+   k: 'lado' (lá a mesma linha vai no sentido contrário), 'nao' (nenhum ônibus de lá chega) ou 'pior' (dá, mas demora mais). t: a frase da tela */
+function outroPonto(C, x, perto, m) {
+  if (!x || !perto) return null;
+  const N = C.N, a = emb(x), i = perto.i, g = x.legs[0]; if (i === a || (N.tm[i] >= 0 && N.tm[i] === N.tm[a])) return null;
+  const A = C.stop(a), P = C.stop(i), vao = G.dist(A.lat, A.lon, P.lat, P.lon), min = perto.x ? perto.x.t - x.t : 0, tr = perto.x ? perto.x.legs.length - x.legs.length : 0;
+  // a mesma linha passa lá, só que para o outro lado
+  const la = [g].concat(g.tw || []).find(q => { const V = N.S.at[i].filter(([l]) => l === q.p.L.i); return V.length && V.every(([, d]) => d !== q.p.d); }), n = la && la.p.L.n;
+  const onde = `, ${G.inAt(D.aqui(P.name))}, a ${D.fm(m == null ? perto.d * C.DET : m)}`, o = { i, k: la ? 'lado' : perto.x ? 'pior' : 'nao', n, min, tr, x: perto.x };
+  if (la) o.t = vao <= 60 ? `O ponto ${P.id}, do outro lado da rua, fica mais perto. Não é ele: lá o ${n} vai no sentido contrário.` : `O ponto mais perto de você é outro${onde}. Não é ele: lá o ${n} vai no sentido contrário.`;
+  else if (!perto.x) o.t = `O ponto mais perto de você é outro${onde}. Agora não há ônibus de lá para o seu destino.`;
+  else { const u = Math.max(5, Math.round(min / 5) * 5), q = [min >= 3 ? `demora uns ${u} min a mais` : '', tr > 0 ? `tem ${mais(tr)}` : ''].filter(Boolean); if (!q.length) return null; o.t = `O ponto mais perto de você é outro${onde}. Por ele a viagem ${q.join(' e ')}.`; }
+  return o;
+}
+// Ela trocou o destaque pelo ponto mais perto. s: a opção sugerida; min: minutos a mais da que ela escolheu
+function trocou(C, x, s, min) {
+  const n = D.aqui(C.stopName(emb(s)));
+  return `Você escolheu este ponto. ${min >= 3 ? `Pelo ${G.ofAt(n)} a viagem demora uns ${Math.max(5, Math.round(min / 5) * 5)} min a menos.` : `O sugerido fica ${G.inAt(n)}.`}`;
+}
+
+// ---------- o caminho, uma instrução de cada vez ----------
+const ate = s => /^casa$/i.test(s) ? 'até a sua casa' : G.toAt(s).replace(/^para/, 'até');
+const pela = s => G.inAt(s).replace(/^n([oa]) /, 'pel$1 ').replace(/^em /, 'por ');
+const plat = s => (/ - Plataforma (.+)$/.exec(s) || [])[1];
+const estacao = s => /^Estação/.test(s);
+// as ruas do caminho a pé, na ordem: só as que têm nome e um pedaço que se nota
+function ruas(r) {
+  const S = r.steps || [], V = S.map((x, j) => [x.name, (S[j + 1] ? S[j + 1].s : r.len) - x.s]).filter(([n, m]) => n && m >= 40 && !/^Terminal/.test(n)).map(([n]) => n).filter((n, j, a) => a.indexOf(n) === j).slice(0, 3).map(pela);
+  return V.length < 2 ? V.join('') : V.slice(0, -1).join(', ') + ' e ' + V[V.length - 1];
+}
+/* I: as partes da viagem; T: [{ w: espera, v: minutos a pé ou no ônibus }] de cada uma; o: { t0: hora de sair, dest: nome do destino, vem(i): quando o ônibus passa,
+   tm: o terminal onde ela já está }.
+   Devolve [{ i: parte, k: aqui, w (a pé), b (pega), d (desce) ou fim, b: a instrução, s: [detalhes], h: a hora em que começa, L: linha }] */
+function ensina(C, I, T, o) {
+  const R = [], N = C.N, naRua = s => N.tm[s.i] < 0 && !estacao(s.name); let t = o.t0, sinal = false;
+  if (I[0] && I[0].k === 'b') { const s = C.stop(I[0].p.st[I[0].a]), p = plat(s.name); R.push({ i: 0, k: 'aqui', b: 'Você já está no ponto certo', s: [p ? `Plataforma ${p}, ${G.inAt(D.aqui(s.name))}` : `Ponto ${s.id}, ${G.inAt(s.name)}`], h: t }); }
+  I.forEach((g, i) => {
+    const q = T[i], ant = I[i - 1], h = t;
+    if (g.k === 'w') {
+      const m = D.fm(g.r.len), r = ruas(g.r), s = g.to, tempo = `Cerca de ${D.mn(q.v)}${r ? ', ' + r : ''}`; t += q.v * 6e4;
+      const troca = ant ? 'Troque de ônibus: ' : '', A = troca ? 'ande' : 'Ande', de = ant && ant.k === 'b' && ant.b != null ? ant.p.st[ant.b] : -1;
+      if (s.i == null) { if (!(de >= 0 && D.aqui(C.stopName(de)) === s.name)) R.push({ i, k: 'w', b: `Ande ${m} ${ate(s.name || 'o destino')}`, s: [tempo], h }); return; } // desceu no próprio terminal: já chegou
+      const p = plat(s.name), dentro = N.tm[s.i] >= 0;
+      if (p && (de >= 0 ? N.tm[de] : o.tm) === N.tm[s.i]) R.push({ i, k: 'w', b: `${troca}${troca ? 'vá' : 'Vá'} até a Plataforma ${p}`, s: [`Fica a ${m}, ${troca ? 'dentro do mesmo' : 'aqui no'} terminal`], h });
+      else R.push({ i, k: 'w', b: `${troca}${A} ${m} ${dentro || estacao(s.name) ? ate(D.aqui(s.name)) : 'até o ponto ' + s.id}`, s: [p ? `Lá dentro, vá até a Plataforma ${p}` : dentro || estacao(s.name) ? '' : `Ele fica ${G.inAt(s.name)}`, tempo].filter(Boolean), h });
+      return;
+    }
+    const a = C.stop(g.p.st[g.a]), n = nums(g), s = []; t += (q.w || 0) * 6e4;
+    if (n.length > 1) s.push(`Também serve o ${ou(n.slice(1))}`);
+    const v = o.vem && o.vem(i); if (v) s.push(v);
+    if (naRua(a) && !sinal) { sinal = true; s.push('Quando ele estiver chegando, levante o braço para ele parar.'); }
+    R.push({ i, k: 'b', L: g.p.L, b: `${ant && ant.k === 'b' ? `No mesmo ${naRua(a) ? 'ponto' : 'lugar'}, pegue` : 'Pegue'} o ${n[0]} para ${g.p.dest}`, s, h: t });
+    if (g.b == null) { R.push({ i, k: 'fim', b: `Você já está no ${n[0]}`, s: ['Ao embarcar, escolha onde vai descer.'], h: t }); return; }
+    t += q.v * 6e4;
+    const b = C.stop(g.p.st[g.b]), np = C.nparadas(g.p, g.a, g.b), antes = D.aqui(C.stopName(g.p.st[C.antesDe(g.p, g.b)]));
+    R.push({ i, k: 'd', L: g.p.L, b: `Desça ${G.inAt(D.aqui(b.name))}${naRua(b) ? `, ponto ${b.id}` : ''}`, h: t,
+      s: [`${np === 1 ? 'É o próximo ponto' : `São ${np} pontos`}, cerca de ${D.mn(q.v)}.`, g.b === g.p.st.length - 1 ? 'É o último ponto da linha: todo mundo desce.' : `O ponto antes é ${G.inAt(antes)}.${naRua(b) ? ' Passou dele, aperte o botão para descer.' : ''}`] });
+  });
+  const u = I[I.length - 1]; if (u && u.b !== null) R.push({ i: I.length - 1, k: 'fim', b: o.dest ? `Você chega ${G.inAt(o.dest)}` : 'Você chega ao destino', s: [], h: t });
+  return R;
+}
+
+const LCK = { destaque, outroPonto, trocou, ensina, emb };
+if (NODE && module.exports) module.exports = LCK; else root.LCK = LCK;
+})(typeof window !== 'undefined' ? window : globalThis);
+;
+/* Linha ✓ — o desenho da pessoa que anda a pé no mapa, no app e na página da viagem. Os pés ficam no lugar exato; ela olha para o lado
+   aonde vai e só mexe as pernas quando está andando. O traço branco em volta separa o desenho das ruas.
+   html(): o desenho · olha(rumo, antes): para que lado ele vira · poe(el, { hd, anda }): acerta um desenho que já está na tela */
+(function (root) {
+'use strict';
+const QUADRIL = [17.5, 31], OMBRO = [17.4, 19.6];
+// uma perna ou um braço: duas partes, uma presa na outra, para dobrar no joelho e no cotovelo
+const membro = (c, [x, y], a, b, l1, l2, w, p) => `<g class="${c}1"><path d="M${x} ${y}v${a}" stroke="${l1}" stroke-width="${w}"/><g class="${c}2"><path d="M${x} ${y + a}v${b}" stroke="${l2}" stroke-width="${w * .92}"/>${p || ''}</g></g>`;
+function corpo(casca) { // casca: a volta branca, com as mesmas peças mais grossas
+  const k = casca ? 2.6 : 0, c = v => casca ? '#fff' : v, pe = `<path d="M17.1 48.3h3.6" stroke="${c('#141b2a')}" stroke-width="${3.4 + k}"/>`;
+  const perna = (n, v) => membro(n, QUADRIL, 8.6, 7.6, c(v), c(v), 4.5 + k, pe), braco = (n, m, p) => membro(n, OMBRO, 6.2, 5.6, c(m), c(p), 3.5 + k);
+  return braco('lb', '#a83a05', '#a8714d') + perna('lp', '#17213a') + `<g class="lc"><rect x="${8.6 - k / 2}" y="${17.4 - k / 2}" width="${6.4 + k}" height="${11.4 + k}" rx="${2.8 + k / 2}" fill="${c('#25324b')}"/><rect x="${12.4 - k / 2}" y="${15.8 - k / 2}" width="${9.8 + k}" height="${16.6 + k}" rx="${4.4 + k / 2}" fill="${c('#cf4908')}"/><circle cx="18.6" cy="9" r="${5.6 + k / 2}" fill="${c('#c08a63')}"/>${casca ? '' : '<path d="M13 9.9C12.3 5.6 15 2.6 18.9 2.6c2.9 0 5 1.6 5.4 4-1.8.9-4.2 1-6.6.6-.2 1.7-1.1 3.2-2.3 4.3-1.4-.1-2.2-.6-2.4-1.6z" fill="#2a1c16"/>'}</g>` + perna('rp', '#25324b') + braco('rb', '#e2590f', '#c08a63');
+}
+const SVG = `<svg viewBox="0 0 36 52" aria-hidden="true"><ellipse cx="18" cy="49.8" rx="10" ry="2.1" fill="#101830" opacity=".28"/><g class="co" fill="none" stroke-linecap="round" stroke-linejoin="round">${corpo(true)}${corpo(false)}</g></svg>`;
+
+const sen = u => Math.sin(6.28318 * u), cosn = u => Math.cos(6.28318 * u);
+const passo = (n, f, un) => `@keyframes ${n}{${Array.from({ length: 13 }, (_, i) => `${(i / 12 * 100).toFixed(1)}%{transform:${un || 'rotate'}(${f(i / 12).toFixed(1)}${un ? 'px' : 'deg'})}`).join('')}}`;
+const CSS = passo('lcx', u => -2 - 23 * cosn(u)) + passo('lcj', u => 5 + 42 * Math.max(0, -sen(u)) + 5 * Math.max(0, sen(u))) + passo('lco', u => 21 * cosn(u)) + passo('lct', u => -20 - 9 * Math.max(0, -cosn(u))) + passo('lcs', u => -.45 * (1 - cosn(2 * u)), 'translateY')
+  + `.pes{position:relative;width:36px;height:52px}.pes svg{display:block;width:100%;height:100%;overflow:visible}.pes.esq svg{transform:scaleX(-1)}
+.pes g{animation-duration:1s;animation-iteration-count:infinite;animation-timing-function:linear}
+.pes .rp1,.pes .lp1{transform-origin:${QUADRIL[0]}px ${QUADRIL[1]}px}.pes .rp2,.pes .lp2{transform-origin:${QUADRIL[0]}px ${QUADRIL[1] + 8.6}px}.pes .rb1,.pes .lb1{transform-origin:${OMBRO[0]}px ${OMBRO[1]}px}.pes .rb2,.pes .lb2{transform-origin:${OMBRO[0]}px ${OMBRO[1] + 6.2}px}
+.pes .rp1{transform:rotate(-4deg)}.pes .lp1{transform:rotate(6deg)}.pes .rb1{transform:rotate(4deg)}.pes .lb1{transform:rotate(-6deg)}.pes .rb2,.pes .lb2{transform:rotate(-14deg)}
+.pes.anda .rp1,.pes.anda .lp1{animation-name:lcx}.pes.anda .rp2,.pes.anda .lp2{animation-name:lcj}.pes.anda .rb1,.pes.anda .lb1{animation-name:lco}.pes.anda .rb2,.pes.anda .lb2{animation-name:lct}.pes.anda .co{animation-name:lcs}
+.pes .lp1,.pes .lp2,.pes .lb1,.pes .lb2{animation-delay:-.5s}
+@media (prefers-reduced-motion:reduce){.pes g{animation:none!important}.pes.anda .rp1{transform:rotate(-24deg)}.pes.anda .lp1{transform:rotate(18deg)}.pes.anda .lp2{transform:rotate(16deg)}.pes.anda .rb1{transform:rotate(20deg)}.pes.anda .lb1{transform:rotate(-20deg)}}`;
+
+// rumo em graus (0 norte, 90 leste). Indo quase reto para cima ou para baixo, continua virada para o lado de antes
+function olha(hd, antes) { if (hd == null) return antes || 'dir'; const x = Math.sin(hd * Math.PI / 180); return x > .17 ? 'dir' : x < -.17 ? 'esq' : antes || 'dir'; }
+const html = () => `<div class="pes">${SVG}</div>`;
+function poe(el, o) {
+  if (!el) return; const l = olha(o.hd, el.classList.contains('esq') ? 'esq' : 'dir');
+  el.classList.toggle('esq', l === 'esq'); el.classList.toggle('anda', !!o.anda);
+}
+const LCPE = { html, olha, poe, CSS, TAM: [36, 52], PE: [18, 50] };
+if (typeof module !== 'undefined' && module.exports) module.exports = LCPE;
+else { root.LCPE = LCPE; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
 /* Linha ✓ — mapa de ruas desenhado no próprio aparelho (dados do OpenStreetMap guardados no app):
@@ -1855,7 +2057,7 @@ root.LCBLOCOS = { bloco, lib };
    (blocos.js) e o das ruas por onde se anda a pé (map e near), que também é o que aparece onde não há placa de vídeo. */
 (function (root) {
 'use strict';
-const FILES = {"lug": "app/lugares.e177b6e684.js", "est": "app/estab.00a34039eb.js"};
+const FILES = {"lug": "app/lugares.314e02abf9.js", "est": "app/estab.00a34039eb.js"};
 const get = async f => { const r = await fetch('mapa/' + f + '.json', { credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 const MP = { n: [], c: {}, o: {}, m: {}, l: [], p: [] }, got = new Set(), asked = new Set(), T = 4096; // cada pedaço junta 2 x 2 blocos
 let have = null, seen = () => { /* o app ainda não pediu para ser avisado */ }, news = null;
@@ -1953,6 +2155,8 @@ function parseTimes(html, id) {
     const c = Array.from(m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi), x => txt(x[1]));
     if (c.length < 3 || !/^[A-Z]{0,3}\d{1,3}$/i.test(c[0])) continue;
     const mins = [c[2], c[3] || ''].map(minutes).filter(Boolean);
+    // o próximo veio com um texto que não é tempo: o segundo não pode passar por primeiro calado
+    if (mins.length && !minutes(c[2]) && /[a-zà-ú\d]/i.test(c[2])) mins[0].antes = c[2].slice(0, 30);
     if (mins.length) out.push({ line: c[0], dest: c[1].slice(0, 60), mins });
   }
   return out;
@@ -2022,8 +2226,136 @@ async function publish(topic, text, own, base) {
   throw fail(code ? 'o servidor respondeu ' + code : 'sem conexão', code);
 }
 
-const LCRT = { stopTimes, parseTimes, stopUrl, whereBus, publish, canPublish };
+// ---------- versão nova do app do celular ----------
+// As telas leem a lista do site (atualiza.txt) por conta própria, para avisar que saiu app novo. Ela só vale com a assinatura da chave do app, a mesma
+// conta de Updater.java: sem isso, quem invadisse o site poria o aviso que quisesse na tela de todo mundo. CHAVE é a parte pública, a que está em
+// tools/assinatura/certificado.der. Devolve o que foi assinado, ou vazio se não confere: pedir de novo não mudaria a resposta
+const CHAVE = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkZqhL/lwWQw9B8ozjMn5AfztrfzGdrd2WZBjsju3XEf21QmYqWHLB7f1oEysst4LHScFeQhQ+PAmcNlXozS4ON8GOVHjor2/qPuVBfGvIv5EvlJ6Pc8olw6OdBSMSx3wN4rdCHcWLDGpPWrE05UMhc5FqL3tsc+HYDxyqwkjpnz3CaeeSk5JyrNcJK8Sl+O9jMFW5oAT5qgo2jUeCJ/iGzuqaIkncdO8tks4UJ7RcLtFI3gTirK27uA5+FTWZunOeN4XqQ34IN6GMEljHywQ8ERRM5ftDQ3yFJbAyq5EE9GKA+2X+xQQUr/2eBTkJtq5JH9D5ENEf3UYrLDmcd3d2wIDAQAB';
+async function lista(url, chave) {
+  const t = (await http(url)).t, i = t.indexOf('\nassinatura ') + 1, txt = t.slice(0, i), h = t.slice(i + 11).trim(), rsa = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+  if (!i || !/^([0-9a-f]{2})+$/.test(h)) return '';
+  try {
+    const C = root.crypto.subtle, k = await C.importKey('spki', G.unb64u(chave || CHAVE), rsa, false, ['verify']);
+    return await C.verify(rsa, k, Uint8Array.from(h.match(/../g), x => parseInt(x, 16)), new TextEncoder().encode(txt)) ? txt : '';
+  } catch (e) { return ''; } // este aparelho não sabe conferir: fica o aviso da parte nativa
+}
+
+const LCRT = { CHAVE, lista, stopTimes, parseTimes, stopUrl, whereBus, publish, canPublish };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCRT; else root.LCRT = LCRT;
+})(typeof window !== 'undefined' ? window : globalThis);
+;
+/* Linha ✓ — a nossa conta em cima da previsão da RMTC. A página dela diz só quando vem o próximo. Olhando também um ponto mais
+   à frente, dá para saber quando o último passou; e acompanhando as contagens dá para saber quanto ela erra e descontar.
+   Não acessa a internet nem a tela (testes no Node). */
+(function (root) {
+'use strict';
+const MIN = 6e4;
+// a RMTC corta os segundos: "5 min" é qualquer coisa entre 5 e 6. Vale o meio
+const meio = m => m.min < 1 ? .5 : m.min + .5;
+
+// o ponto à frente que conta quem passou há pouco: o primeiro a "alvo" minutos do ponto k. n: quantos pontos tem o sentido.
+// null: o ponto k é o último, ou o que há na frente está perto demais para separar um ônibus do outro.
+// 5 minutos: com ônibus de verdade, mais longe a conta enxerga mais para trás, mas erra mais (README)
+function adiante(n, k, tt, alvo) {
+  let j = k + 1;
+  while (j < n - 1 && tt(k, j) < (alvo || 5)) j++;
+  return j < n && tt(k, j) >= 1.5 ? j : null;
+}
+
+// Quem passou pelo ponto da pessoa há pouco. K e J: o que a RMTC diz agora no ponto dela e no da frente ({ t: hora da leitura,
+// m: [{ min, ap }] }, até dois ônibus em cada um); d: minutos de viagem entre os dois, pela nossa velocidade média.
+// O ônibus que o ponto da frente espera e o dela não espera mais está entre os dois: já passou. Para saber qual é qual, testa
+// nenhum, um ou dois ônibus entre os dois pontos e fica com o caso em que a viagem dá um tempo mais parecido com o esperado.
+// Devolve { n: quantos se vê entre os dois, at: hora em que o último passou }, ou null quando não dá para saber.
+function passou(now, K, J, d) {
+  if (!K || !J || !J.m.length || !(d > 0)) return null;
+  const vai = r => r.m.map(m => ({ x: meio(m) - (now - r.t) / MIN, ap: m.ap })).sort((p, q) => p.x - q.x).slice(0, 2);
+  const a = vai(K), b = vai(J), fora = .25 * d + .9; // quanto a viagem costuma fugir da nossa conta
+  const nota = v => ((v - d) / fora) ** 2, H = [];
+  if (a[0]) {
+    if (b[0].x > a[0].x) H.push({ n: 0, c: a[1] && b[1] ? (nota(b[0].x - a[0].x) + nota(b[1].x - a[1].x)) / 2 : nota(b[0].x - a[0].x), v: b[0].x - a[0].x });
+    if (b[1] && b[1].x - a[0].x > b[0].x) H.push({ n: 1, c: nota(b[1].x - a[0].x), v: b[1].x - a[0].x });
+    if (!b[1] && b[0].x < d + fora) H.push({ n: 1, c: Math.max(0, (b[0].x - d) / fora) ** 2 + .8, v: Math.max(d, b[0].x) });
+  } else if (b[0].x < d * .85) H.push({ n: b[1] && b[1].x < d * .85 ? 2 : 1, c: .5, v: d }); // o ponto dela não tem previsão nenhuma
+  if (a[0] && b[1] && b[1].x < d + fora) H.push({ n: 2, c: Math.max(0, (b[1].x - d) / fora) ** 2 + .5, v: Math.max(d, b[1].x) });
+  const h = H.sort((p, q) => p.c - q.c)[0];
+  if (!h || h.c > 4.5) return null;
+  const u = h.n ? b[h.n - 1] : null;
+  if (u && u.ap) return null; // tempo tirado da tabela não prova que ele passou
+  return { n: h.n, at: u ? now - Math.max(0, h.v - u.x) * MIN : null };
+}
+
+// ---------- o app confere a RMTC ----------
+// Enquanto a pessoa olha um ponto, o app vê a contagem de cada ônibus descer até zero e sumir: é a hora em que ele passou. Aí
+// compara com o que a RMTC dizia de 5 em 5 minutos, até 30 minutos antes. Ninguém precisa ficar olhando.
+// Segue as leituras de um ponto. st: {} na primeira vez; t: hora da leitura; m: [{ min, ap }]. Devolve os ônibus que saíram da
+// lista desta vez: { P: hora em que passou, ou null se sumiu com tempo ainda por vir, p: [[hora, minutos ditos, se era da
+// tabela], …], a: hora prevista }
+function segue(st, t, m) {
+  const v = m.map(q => ({ q, a: t + meio(q) * MIN })), par = [], us = new Set(), fim = [];
+  if (st.t && t - st.t > 4 * MIN) st.v = []; // ficou sem olhar: não dá para dizer quando cada um passou
+  st.t = t; st.v = st.v || [];
+  for (const b of st.v) for (const x of v) { const d = Math.abs(x.a - b.a) / MIN; if (d <= Math.max(2.2, Math.min(6, .45 * Math.max(1, (b.a - t) / MIN) + 1.5))) par.push([d + (x.q.ap !== b.ap ? .7 : 0), b, x]); }
+  par.sort((x, y) => x[0] - y[0]);
+  const liga = (b, x) => { us.add(b); x.b = b; b.a = x.a; b.ap = x.q.ap; b.f = 0; b.p.push([t, x.q.min, x.q.ap]); if (b.p.length > 200) b.p.splice(1, 1); };
+  for (const [, b, x] of par) if (!us.has(b) && !x.b) liga(b, x);
+  // o primeiro da fila pulou para bem mais cedo ("19 min" virou "1 min"): é o mesmo ônibus, que a RMTC achava mais longe
+  const b0 = st.v.filter(b => !us.has(b)).sort((x, y) => x.a - y.a)[0], x0 = v.filter(x => !x.b).sort((x, y) => x.a - y.a)[0];
+  if (b0 && x0 && x0.a < b0.a && !st.v.some(b => us.has(b) && b.a < b0.a) && !v.some(x => x.b && x.a < x0.a)) liga(b0, x0);
+  st.v = st.v.filter(b => {
+    if (us.has(b)) return true;
+    const [u, n] = b.p[b.p.length - 1]; b.f++;
+    if (v.some(x => x.a <= b.a - .5 * MIN) && b.f <= 6) return true; // a página só mostra dois: este pode voltar quando o da frente passar
+    fim.push({ P: n <= 2.5 ? Math.min(t, u + Math.max(10, Math.min(n, 1.5) * 60) * 1000) : null, p: b.p, a: b.a, ap: b.ap });
+    return false;
+  }).concat(v.filter(x => !x.b).map(x => ({ a: x.a, ap: x.q.ap, f: 0, p: [[t, x.q.min, x.q.ap]] })));
+  return fim;
+}
+// Os ônibus que passaram, com as duas provas que existem: a contagem que chegou a zero ou, para o que sumiu da lista com tempo ainda
+// por vir, o ponto da frente mostrando que um acabou de passar: foi ele, antes da hora. s: {} na primeira vez; ult: função que
+// devolve o passou() de agora. Quem sumiu sem prova nenhuma (viagem cancelada, falha da RMTC) fica de fora. Devolve [{ b, P }]
+function passaram(s, t, m, ult) {
+  const R = [], foi = (b, P) => { R.push({ b, P }); s.pas = (s.pas || []).concat(P).slice(-6); };
+  s.sai = (s.sai || []).filter(b => t - b.fim < 3 * MIN);
+  for (const b of segue(s, t, m)) if (!b.ap) { if (b.P) foi(b, b.P); else s.sai.push(Object.assign(b, { fim: t })); } // contagem da tabela chega a zero sem ônibus nenhum passar
+  const q = s.sai.length ? ult() : null;
+  if (q && q.at && !(s.pas || []).some(P => Math.abs(P - q.at) < 2.5 * MIN)) { // o que passou pode ser outro, já anotado
+    const u = b => b.p[b.p.length - 1][0], b = s.sai.filter(b => q.at >= u(b) - 1.5 * MIN && q.at < b.a - 2 * MIN).sort((x, y) => x.a - y.a)[0];
+    if (b) { s.sai = s.sai.filter(x => x !== b); foi(b, Math.min(t, Math.max(u(b), q.at))); }
+  }
+  return R;
+}
+// o que a RMTC errou com um ônibus, quando dizia perto de 5, 10, 15… 30 minutos: { 5: minutos a mais que ela disse, … }.
+// Tempo tirado da tabela não entra: não é previsão dela
+const FALTAS = [5, 10, 15, 20, 25, 30];
+function erros(p, P) {
+  const o = {}, v = p.filter(x => !x[2]);
+  for (const h of FALTAS) for (const larga of [1, 2]) { // a média das leituras em volta: uma só erra até meio minuto, porque ela corta os segundos
+    const q = v.filter(x => Math.abs(x[1] - h) <= larga); if (!q.length || o[h] != null) continue;
+    o[h] = Math.round(q.reduce((s, x) => s + (x[0] - P) / MIN + meio({ min: x[1] }), 0) / q.length * 10) / 10;
+  }
+  return o;
+}
+const meioDe = v => { const o = v.slice().sort((a, b) => a - b), k = o.length >> 1; return o.length % 2 ? o[k] : (o[k - 1] + o[k]) / 2; };
+// o erro com um ônibus já conferido (r: erros()) quando ela dizia "min" minutos, de 5 para cima. Entre uma medida e outra vai em linha
+// reta, para o tempo da tela não dar saltos. null: ninguém olhou a essa distância
+function erroEm(r, min) {
+  const b = FALTAS.find(h => h >= min) || 35, a = b - 5, ea = r[a], eb = r[b];
+  if (ea != null && eb != null) return ea + (eb - ea) * (min - a) / 5;
+  return ea != null && min - a <= 2.5 ? ea : eb != null && b - min <= 2.5 ? eb : null;
+}
+// O nosso tempo: o da RMTC menos o que ela costuma errar neste ponto e nesta linha. R: erros() dos ônibus já conferidos aqui.
+// Só vale se já teria acertado mais que ela: cada ônibus é refeito com a conta dos outros. Devolve { d: minutos a tirar, n, dela,
+// nosso: erro médio de cada um } ou null
+function acerto(R, min) {
+  const e = R.map(r => erroEm(r, Math.max(5, min))).filter(x => x != null).slice(-30);
+  if (e.length < 5) return null;
+  const media = v => v.reduce((s, x) => s + Math.abs(x), 0) / v.length, dela = media(e), nosso = media(e.map((x, i) => x - meioDe(e.filter((_, j) => j !== i))));
+  return nosso <= dela - .5 && nosso <= dela * .85 ? { d: meioDe(e) * Math.min(1, min / 5), n: e.length, dela, nosso } : null; // nos 5 minutos finais o erro diminui até o zero: aí ele está no ponto
+}
+
+const LCPV = { adiante, passou, segue, passaram, erros, acerto };
+if (typeof module !== 'undefined' && module.exports) module.exports = LCPV; else root.LCPV = LCPV;
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
 // Gerado por tools/terminais.py a partir de dados/terminais.geojson. Não edite à mão.
@@ -2143,7 +2475,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LCP; else 
    A rede (linhas, pontos, ruas, lugares) vem de net.js e funciona sem internet; o tempo real vem de rt.js. */
 (() => {
 'use strict';
-const G = window.LCG, C = window.LCN, RT = window.LCRT, E = window.LCE, D = window.LCD;
+const G = window.LCG, C = window.LCN, RT = window.LCRT, E = window.LCE, D = window.LCD, PV = window.LCPV, CM = window.LCK;
 // o mapa vem da placa de vídeo (mapa.gl.js) ou, onde não dá, do Leaflet com base.js. Os comandos são os mesmos
 const GLM = !!(window.LCGL && window.LCGL.ok()), L = GLM ? window.LCGL.L : window.L;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -2166,11 +2498,10 @@ const TY = { e: ['Eixo', '#25324b', '#8fa6d8', '#4d6499'], a: ['Alimentadora', '
 const col = L => TY[L.ty][1], colM = L => TY[L.ty][isDark() ? 2 : 1]; // placa e traço no mapa
 const LD = !!(window.CSS && CSS.supports && CSS.supports('color', 'light-dark(#000,#fff)')), colP = L => LD && TY[L.ty][3] ? `light-dark(${TY[L.ty][1]},${TY[L.ty][3]})` : TY[L.ty][1];
 const FLAG = window.LCH.FLAG;
-const S = { view: 'home', me: store.get('me', null), dest: store.get('dest', null), q: '', aviso: store.get('aviso', 'txt'), vib: store.get('vib', true), fav: store.get('fav', []), favp: store.get('favp', []), rec: store.get('rec2', []), lf: '', lk: {}, lto: {}, ty: '', pickFor: '', when: null, via: '', far: false, nome: store.get('nome', null) };
+const S = { view: 'home', me: store.get('me', null), dest: store.get('dest', null), q: '', aviso: store.get('aviso', 'txt'), vib: store.get('vib', true), fav: store.get('fav', []), favp: store.get('favp', []), rec: store.get('rec2', []), lug: store.get('lug', []), lf: '', lk: {}, lto: {}, ldt: {}, ty: '', pickFor: '', when: null, via: '', far: false, nome: store.get('nome', null) };
 // página do link ao vivo. O endereço que vai na mensagem vem de link.json: dá para trocar sem instalar o app de novo
 const HOME = 'https://linhacerta.pages.dev/';
-const fm = m => m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
-const mn = t => { t = Math.max(1, Math.round(t)); return t < 60 ? t + ' min' : Math.floor(t / 60) + ' h' + (t % 60 ? ' ' + String(t % 60).padStart(2, '0') : ''); };
+const { fm, mn } = D;
 const pts = n => n + (n === 1 ? ' ponto' : ' pontos');
 const falta = t => (Math.round(t) <= 1 ? 'falta ' : 'faltam ') + mn(t);
 const clk = ms => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date(ms));
@@ -2225,12 +2556,14 @@ function center(ll, z, soft) {
   const c = map.unproject(map.project(ll, z).subtract(off), z);
   if (soft && z === map.getZoom()) map.panTo(c, { animate: !RM.matches, duration: .9, easeLinearity: 1 }); else map.setView(c, z, { animate: !RM.matches });
 }
-function drawMe(ll, hd) {
+// anda: ela vai a pé no meio de uma viagem (true: está andando agora), e em cima do ponto azul aparece o desenho da pessoa
+function drawMe(ll, hd, anda) {
   const p = ll || (S.me && [S.me.lat, S.me.lon]);
   if (!p) { if (meM) { meM.remove(); meM = null; } return; }
   if (!meM) meM = L.marker(p, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, zIndexOffset: 800, keyboard: false }).addTo(map); else meM.setLatLng(p);
   const e = meM.getElement() && meM.getElement().firstChild;
-  if (e) { e.classList.toggle('go', hd != null); if (hd != null) e.style.setProperty('--h', Math.round(hd) + 'deg'); }
+  if (!e) return; e.classList.toggle('go', hd != null); if (hd != null) e.style.setProperty('--h', Math.round(hd) + 'deg');
+  if (anda == null) { if (e.nextSibling) e.nextSibling.remove(); } else { if (!e.nextSibling) e.insertAdjacentHTML('afterend', window.LCPE.html()); window.LCPE.poe(e.nextSibling, { hd, anda }); }
 }
 let dots = null; // pontos da linha aberta: { p, my }
 function clearMap() { LY.route.clearLayers(); LY.dots.clearLayers(); LY.marks.clearLayers(); clearBuses(); dots = null; arruma(); }
@@ -2321,26 +2654,30 @@ function busMark(id, ll, hd, L0) {
 }
 // O próximo ônibus da linha aberta. A posição sai das previsões da RMTC nos pontos antes do seu (rt.js, whereBus):
 // conferida com 11 ônibus de verdade em 24/12/2026, o erro foi de 3 a 216 m
-const NB = { key: '', at: 0, busy: false, s: null, show: null, r: 0, wait: null };
+const NB = { key: '', at: 0, busy: false, s: null, show: null, r: 0, wait: null, eta: 0 }; // eta: a que horas ele chega, pela previsão que achou a posição
 function resetBus(key) { NB.key = key || ''; NB.at = 0; NB.s = NB.show = NB.wait = null; NB.r = 0; dropBus('nb'); }
 const busGoal = () => { // qual ônibus interessa agora: [sentido, ponto]
   if (NAV) { const g = NAV.I[NAV.i], n = NAV.phase === 'wait' ? g : NAV.phase === 'walk' ? NAV.I[NAV.i + 1] : null; return n && n.k === 'b' ? [n.p, n.a] : null; }
   return S.view === 'line' && S.k != null && !S.far ? [S.L.p[S.d], S.k] : null;
 };
+const noBusAt = () => { NB.s = NB.wait = null; dropBus('nb'); paintBusNote(); };
 async function trackBus() {
   const q = busGoal();
   if (!q) { if (NB.key) resetBus(); return; }
   const [p, k] = q, key = p.L.n + '-' + p.d + '-' + k;
   if (NB.key !== key) resetBus(key);
+  olhaUltimo(p, k);
+  const e = eta(p, k), v = e && e.mins ? e.mins.filter(m => !m.ap) : [], f = v[0], outro = () => { const x = eta(p, k), y = x && x.mins && x.mins.find(m => !m.ap); return !!y && Date.now() + dela(y) * 6e4 - NB.eta > 15e4; };
+  if (NB.s != null && outro()) { noBusAt(); NB.at = 0; } // a previsão pulou para mais tarde: o do desenho já passou, e este é outro
   if (!LIVE || NB.busy || Date.now() - NB.at < 18000) return;
-  const e = eta(p, k), v = e && e.mins ? e.mins.filter(m => !m.ap) : [], f = v[0];
-  if (!f || f.min > 50) { NB.s = NB.wait = null; dropBus('nb'); return; }
+  if (!f || f.min > 50 || !k) { noBusAt(); return; } // no primeiro ponto ela diz a hora marcada para a saída: não dá para saber onde o ônibus está
+  const chega = Date.now() + dela(f) * 6e4;
   NB.busy = true;
   try {
-    const kk = k, w = await RT.whereBus(p, kk, v.filter(m => m.dest === f.dest).map(m => m.min), i => RT.stopTimes(C.N.S.id[i]).then(t => (etaRows(p, i, p.st.indexOf(i), t) || []).filter(m => m.dest === f.dest)).catch(() => null), (a, b) => C.ride(p, a, b), NB.r ? { r: NB.r } : null);
+    const kk = k, w = await RT.whereBus(p, kk, v.filter(m => m.dest === f.dest).map(dela), i => RT.stopTimes(C.N.S.id[i]).then(t => (etaRows(p, i, p.st.indexOf(i), t) || []).filter(m => m.dest === f.dest)).catch(() => null), (a, b) => C.ride(p, a, b), NB.r ? { r: NB.r } : null);
     if (NB.key !== key) return;
-    NB.at = Date.now();
-    if (!w) { NB.s = NB.wait = null; dropBus('nb'); }
+    NB.at = Date.now(); NB.eta = chega;
+    if (!w || outro()) noBusAt();
     else {
       NB.r = w.r; NB.wait = w.hi === 0 && w.t > 1.5 ? w.t : null; // ainda não saiu do ponto inicial
       NB.s = Math.max(w.lo >= 0 ? p.s[w.lo] : 0, C.sBefore(p, w.hi, w.t / w.r)); NB.p = p; NB.k = k;
@@ -2361,7 +2698,7 @@ function busNote() {
   if (!q || NB.s == null || NB.p !== q[0] || NB.k !== q[1]) return '';
   const p = q[0], R = C.paradas(p), n = new Set(R.filter((r, j) => j < NB.k && r !== R[NB.k] && p.s[j] > NB.s + 40)).size, j = p.s.findIndex(s => s > NB.s);
   const w = NB.wait != null ? NB.wait - (Date.now() - NB.at) / 6e4 : 0;
-  return NB.wait != null ? w < 1.5 ? 'Ele está no ponto inicial, quase saindo.' : `Ele ainda está no ponto inicial e sai em ${mn(w)}.` : n < 1 ? 'Ele já está chegando no seu ponto.' : `Ele está a ${n} ${n > 1 ? 'pontos' : 'ponto'} do seu, perto de ${C.stopName(p.st[Math.max(0, j)])}.`;
+  return NB.wait != null ? 'Ele ainda não saiu do ponto inicial. ' + (w < 1.5 ? 'Deve sair agora.' : `A RMTC prevê a saída em ${mn(w)}.`) : n < 1 ? 'Ele já está chegando no seu ponto.' : `Ele está a ${n} ${n > 1 ? 'pontos' : 'ponto'} do seu, perto de ${C.stopName(p.st[Math.max(0, j)])}.`;
 }
 function paintBusNote() { const e = $('#bnote'); if (e) { const t = busNote(); e.textContent = t; e.hidden = !t; } }
 
@@ -2387,23 +2724,25 @@ function stText(L0) {
 const warnTxt = L0 => { const m = /(?:Atenção|Obs)\s*:\s*[.*\s]*(.+)$/i.exec((L0.f && L0.f.o) || ''); return m ? m[1].trim() : ''; };
 const simil = (a, b) => { const X = C.nrm(a).split(' ').filter(w => w.length > 1), Y = C.nrm(b).split(' '); return X.length ? X.filter(w => Y.some(v => v.startsWith(w.slice(0, 5)) || w.startsWith(v.slice(0, 5)) && v.length > 2)).length / X.length : 0; };
 const same = (x, y) => Math.max(simil(x, y), simil(y, x)); // a RMTC mostra o letreiro abreviado ("T CRUZEIRO")
-const TM = new Map(); // previsões por ponto
+// previsões por ponto. at: a hora em que a RMTC respondeu, de onde a contagem segue. Tentativa que falha não mexe nela (só anota nao, a hora da falha):
+// senão o tempo do ônibus parava de descer, por até 1 minuto e meio, e a tela do ponto dizia "ao vivo" com a hora errada
+const TM = new Map();
 function ask(i) {
   if (!LIVE) return;
   const id = C.N.S.id[i], t = TM.get(id);
-  if (t && (t.busy || Date.now() - t.at < 20000)) return;
+  if (t && (t.busy || Date.now() - Math.max(t.at, t.nao || 0) < 20000)) return;
   TM.set(id, Object.assign(t || { rows: null, at: 0 }, { busy: true }));
-  RT.stopTimes(id).then(v => { TM.set(id, { at: v.at, rows: v.rows, err: '' }); }).catch(e => { const o = TM.get(id) || {}; TM.set(id, { at: Date.now(), rows: o.rows && Date.now() - (o.rat || o.at) < 9e4 ? o.rows : null, err: e.message || 'sem conexão', rat: o.rat || o.at }); }).then(() => { paintTimes(); trackBus(); });
+  RT.stopTimes(id).then(v => { TM.set(id, { at: v.at, rows: v.rows, err: '' }); confereTudo(i); }).catch(e => { const o = TM.get(id) || { at: 0 }, nao = Date.now(); TM.set(id, { at: o.at, rows: o.rows && nao - o.at < 9e4 ? o.rows : null, err: e.message || 'sem conexão', nao }); }).then(() => { paintTimes(); trackBus(); });
 }
 // previsões desta linha neste ponto e neste sentido. cut: a viagem termina no meio da linha, neste ponto do sentido
-function etaRows(p, i, k, t) {
+function etaRows(p, i, k, t, now) {
   if (!t || !t.rows) return null;
   const key = G.lineKey(p.L.n), o = p.L.p[1 - p.d], all = q => q.st.concat(...Object.values(q.alt)), both = o && all(o).includes(i);
   const fit = (q, d) => same(d, q.dest) + (C.shortAt(q, Math.max(0, q === p ? k : q.st.indexOf(i)), d) != null ? .6 : 0);
-  const R = t.rows.filter(r => G.lineKey(r.line) === key && (!both || fit(p, r.dest) >= fit(o, r.dest))), el = (Date.now() - t.at) / 60000;
-  return R.flatMap(r => { const cut = C.shortAt(p, Math.max(0, k), r.dest); return r.mins.map(x => ({ min: Math.max(0, x.min - el), ap: x.ap, dest: r.dest, cut, out: x.min - el < -1.5, alt: cut == null && same(r.dest, p.dest) === 0 })); }).filter(x => !x.out).sort((x, y) => x.min - y.min);
+  const R = t.rows.filter(r => G.lineKey(r.line) === key && (!both || fit(p, r.dest) >= fit(o, r.dest))), el = ((now || Date.now()) - t.at) / 60000;
+  return R.flatMap(r => { const cut = C.shortAt(p, Math.max(0, k), r.dest); return r.mins.map(x => ({ min: Math.max(0, x.min - el), ap: x.ap, antes: x.antes, dest: r.dest, cut, out: x.min - el < -1.5, alt: cut == null && same(r.dest, p.dest) === 0 })); }).filter(x => !x.out).sort((x, y) => x.min - y.min);
 }
-function etaAt(p, i, k) { const t = TM.get(C.N.S.id[i]), ms = etaRows(p, i, k, t); return ms ? ms.length ? { mins: ms, at: t.at, i } : { none: true, at: t.at, i } : null; }
+function etaAt(p, i, k) { const t = TM.get(C.N.S.id[i]), ms = acerta(p, i, etaRows(p, i, k, t)); return ms ? ms.length ? { mins: ms, at: t.at, i } : { none: true, at: t.at, i } : null; }
 // no terminal a linha pode ter mais de uma plataforma: fica com a que tem previsão para este destino
 const spots = (p, k) => [p.st[k]].concat(p.alt[k] || []);
 function eta(p, k) {
@@ -2420,12 +2759,73 @@ function goodFor(m, p, b) {
   if (!m.alt) return true;
   const y = eta(p, b); return !y || !y.mins || y.mins.some(q => q.dest === m.dest);
 }
+// O último que passou. A RMTC só diz quando vem o próximo; quem chega ao ponto com "19 min" na tela não sabe se acabou de perder um.
+// Uma vez por minuto o app olha também um ponto uns 5 minutos à frente: o ônibus que ele espera e o ponto da pessoa não espera
+// mais já passou por ela (previsao.js)
+const ULT = new Map(); // "171-1-0" → { at: hora do pedido, busy, j: ponto da frente, t: o que ele respondeu }
+const ulKey = (p, k) => p.L.n + '-' + p.d + '-' + k;
+function olhaUltimo(p, k) {
+  const u = ULT.get(ulKey(p, k)) || { at: 0 }, j = !LIVE || u.busy || Date.now() - u.at < 6e4 ? null : PV.adiante(p.st.length, k, (a, b) => C.ride(p, a, b));
+  if (j == null) return;
+  ULT.set(ulKey(p, k), Object.assign(u, { at: Date.now(), busy: true, j }));
+  RT.stopTimes(C.N.S.id[p.st[j]]).then(t => { u.t = t; }).catch(() => {}).then(() => { u.busy = false; if (u.t) paintTimes(); });
+}
+function ultimo(p, k) {
+  const u = ULT.get(ulKey(p, k)), e = eta(p, k), now = Date.now();
+  if (!u || !u.t || !e || now - u.t.at > 15e4 || e.mins && e.mins[0].antes) return null;
+  const vai = m => m.cut == null || m.cut >= u.j; // o que para antes não aparece no ponto da frente
+  return PV.passou(now, { t: now, m: (e.mins || []).filter(vai).map(m => ({ min: dela(m), ap: m.ap })) }, { t: now, m: (etaRows(p, p.st[u.j], u.j, u.t) || []).filter(vai) }, C.ride(p, k, u.j));
+}
+function ultimoTxt(p, k) {
+  const q = ultimo(p, k), f = q && q.at ? (Date.now() - q.at) / 6e4 : 99; // é conta, não aviso da RMTC: a frase diz
+  return f > 10 ? '' : `Pela nossa conta, o último ${k ? 'passou aqui' : 'saiu daqui'} ${f < 1.5 ? 'agora há pouco' : 'há uns ' + mn(f)}.`;
+}
+// ---------- o app confere a RMTC ----------
+// Enquanto a pessoa olha um ponto, o app vê a contagem de cada ônibus chegar a zero e guarda, só neste aparelho, quanto a RMTC tinha errado.
+// Com 5 ônibus ou mais da mesma linha no mesmo ponto, o tempo da tela desconta esse erro, mas só se isso já teria acertado mais que ela
+// (acerto, em previsao.js). m.rm é o tempo dela, que a tela continua mostrando
+const CNF = store.get('conf', {}), SG = new Map(); // CNF: "171-1-31412" → [[minuto em que passou, erros], …]. SG: contagens em andamento
+const dela = m => m.rm != null ? m.rm : m.min, cnfKey = (p, i) => p.L.n + '-' + p.d + '-' + C.N.S.id[i];
+function confereTudo(i) { const vi = new Set(); for (const [l, d, k] of C.N.S.at[i]) if (!vi.has(l + '-' + d)) { vi.add(l + '-' + d); confere(C.N.L[l].p[d], i, k); } }
+function confere(p, i, k) {
+  const t = TM.get(C.N.S.id[i]), key = cnfKey(p, i), s = SG.get(key) || {}, R = t && etaRows(p, i, k, t, t.at); if (!R || s.t === t.at) return;
+  SG.set(key, s); for (const { b, P } of PV.passaram(s, t.at, R, () => ultimo(p, k))) anotaErro(key, b, P);
+}
+function anotaErro(key, b, P) {
+  const e = PV.erros(b.p, P); if (!Object.keys(e).length) return;
+  const v = CNF[key] || (CNF[key] = []); v.push([Math.round(P / 6e4), e]); if (v.length > 40) v.shift();
+  const Q = Object.keys(CNF); if (Q.length > 60) delete CNF[Q.sort((x, y) => CNF[x][CNF[x].length - 1][0] - CNF[y][CNF[y].length - 1][0])[0]];
+  store.set('conf', CNF);
+}
+function acerta(p, i, ms) {
+  const v = (CNF[cnfKey(p, i)] || []).filter(x => x[0] > Date.now() / 6e4 - 86400); if (!ms || v.length < 5) return ms; // de até 60 dias
+  for (const m of ms) { const c = m.ap || m.cut != null || m.alt ? null : PV.acerto(v.map(x => x[1]), m.min); if (c) Object.assign(m, { rm: m.min, ac: c, min: Math.max(0, m.min - c.d) }); }
+  return ms.sort((x, y) => x.min - y.min);
+}
+// o mesmo desconto para uma linha da página do ponto i, no cartão da tela inicial
+function nosso(i, r, min) {
+  const Q = r.mins[0].ap || min <= 0 ? [] : C.N.S.at[i].map(([l, d]) => C.N.L[l].p[d]).filter(p => G.lineKey(p.L.n) === G.lineKey(r.line)).sort((x, y) => same(y.dest, r.dest) - same(x.dest, r.dest));
+  return Q.length ? acerta(Q[0], i, [{ min, ap: false }])[0].min : min;
+}
+const v1 = x => x.toFixed(1).replace('.', ','), acTxt = m => `A RMTC diz ${mn(m.rm)}. Nos ${m.ac.n} ônibus que este aparelho conferiu aqui, ela errou ${v1(m.ac.dela)} min em média. A nossa conta teria errado ${v1(m.ac.nosso)}.`;
+// de onde vem o tempo. No primeiro ponto o ônibus ainda não saiu: a RMTC diz a hora marcada para a saída, não onde ele está
+const fonte = (m, k) => m.antes ? 'Segundo da fila' : m.ap ? 'Pela tabela' : m.ac ? 'Nossa conta' : k ? 'Ao vivo' : 'Saída prevista';
+// o que já foi conferido, linha por linha (menu, "Conferindo a RMTC")
+function confM() {
+  const Q = Object.keys(CNF).sort((a, b) => CNF[b].length - CNF[a].length), n = Q.reduce((s, k) => s + CNF[k].length, 0);
+  modal('Conferindo a RMTC', `<p class="pd sm" style="padding-top:0">Enquanto você olha um ponto, o app vê a contagem de cada ônibus chegar a zero e compara com o que a RMTC dizia antes. Com 5 ônibus conferidos da mesma linha no mesmo ponto, o tempo da tela passa a descontar o erro dela, se isso já teria acertado mais.</p>${Q.map(k => {
+    const [l, d, id] = k.split('-'), L0 = C.line(l), i = C.N.S.id.findIndex(x => String(x) === id), e = CNF[k].map(x => { const v = Object.values(x[1]); return v[v.length - 1]; }), cedo = e.filter(x => x >= 1.5).length;
+    return !L0 || i < 0 ? '' : `<div class="row">${plate(L0)}<span class="t"><span class="nm">${esc(C.stopName(i))}, ponto ${esc(id)}</span><span class="s">${e.length} ônibus. A RMTC errou ${v1(e.reduce((s, x) => s + Math.abs(x), 0) / e.length)} min em média${cedo ? `, e ${cedo} ${cedo > 1 ? 'passaram' : 'passou'} antes da hora` : ''}</span></span></div>`;
+  }).join('') || '<p class="pd">Nenhum ônibus conferido ainda. Deixe a tela de uma linha ou de um ponto aberta enquanto espera.</p>'}<p class="pd sm mut">Isso fica só neste aparelho.</p>${n ? '<div class="bs"><button class="btn" type="button" data-act="confCopia">Copiar os números</button><button class="btn" type="button" data-act="confZera">Apagar</button></div>' : ''}`);
+}
 // tempo dentro do ônibus: pela diferença das previsões da RMTC nos dois pontos ou pela velocidade média
 function rideT(p, a, b, c) {
   const est = C.ride(p, a, b, c);
   if (!c) { const x = eta(p, a), y = eta(p, b); if (x && y && x.mins && y.mins) for (const q of y.mins) { const d = q.min - x.mins[0].min; if (q.dest === x.mins[0].dest && d > est * .5 && d < est * 2.2) return { t: d, live: true }; } }
   return { t: est, live: false };
 }
+// quando vem o ônibus de um trecho (w: item de timeOf). Na saída do terminal é a hora marcada, e não um ônibus andando
+const vemTxt = (w, n) => { const q = n ? `O ${esc(n)} ` : '', m = `em ${Math.max(1, Math.round(w.at))} min`; return w.wi ? `${q ? q + 'tem saída' : 'Saída'} prevista ${m}` : `${q ? q + 'passa' : 'Passa'} ${m}, ${w.wa ? 'pela nossa conta' : 'ao vivo'}`; };
 // espera no ponto por esta linha ou por outra que faz o mesmo trecho (tw). c: relógio de outra hora (sem previsão)
 function waitT(p, k, walk, b, tw, c) {
   const Q = [{ p, a: k, b }].concat(tw || []);
@@ -2433,7 +2833,7 @@ function waitT(p, k, walk, b, tw, c) {
   if (!c) for (const q of Q) {
     const e = eta(q.p, q.a), x = e && e.mins && e.mins.find(m => m.min >= walk - .5 && goodFor(m, q.p, q.b));
     if (e && !x) none++;
-    if (x && (!best || x.min < best.at)) best = { t: Math.max(0, x.min - walk), live: !x.ap, at: x.min, p: q.p };
+    if (x && (!best || x.min < best.at)) best = { t: Math.max(0, x.min - walk), live: !x.ap, at: x.min, p: q.p, ini: !q.a, ac: !!x.ac };
   }
   if (best) return best;
   const z = c || C.clock(), W = Q.map(q => C.waitAt(q.p.L, z.k, z.min + walk, C.ride(q.p, 0, q.a, z))).filter(w => w != null);
@@ -2470,7 +2870,7 @@ function mapNews(b) {
   if (base) base.paint(b);
   if (!late1 || lateT) return;
   lateT = setTimeout(() => {
-    lateT = 0; late1 = false;
+    lateT = 0; late1 = false; if (dlg.open && chP) chP(); // a lista de lugares aberta também conta o trecho a pé
     if (NAV) { const g = NAV.I[NAV.i], w = g.k === 'w' && g.r.wait, P = pos(); if (w && P) g.r = Object.assign({}, g.r, { pts: [[P.lat, P.lon], g.r.pts[1]] }); if (!rewalk(NAV.I)) return; if (w) NAV.s = 0; NAV.eta = null; tickEta(); navMap(); navPaint(); return; }
     for (const q of [PL, PLL]) if (q) { q.r.opts.forEach(x => rewalk(x.I)); q.map = null; }
     if (S.pickFor || document.body.classList.contains('busca')) return;
@@ -2535,19 +2935,38 @@ function route() {
 function seek(q) { const t = C.search(q, S.me, 4).find(r => r.kind === 'terminal' && C.nrm(r.name) === C.nrm(q)); if (t) pickRes(t); else { $('#q').value = q; onQ(true); } }
 function back() { if (S.pickFor) { endPick(); return; } if (document.body.classList.contains('busca')) { clearQ(); return; } HS.pop(); go('#' + (HS.pop() || '')); }
 
-const meRow = () => S.me ? `<button class="row" type="button" data-act="where">${ic('locate')}<span class="t"><span class="s" style="margin:0 0 2px">Você está em</span><span class="nm">${esc(S.me.label)}</span></span><span class="e" style="color:var(--act);font-weight:700">Mudar</span></button>`
+const meRow = () => S.me ? `<button class="row" type="button" data-act="where">${ic('locate')}<span class="t"><span class="s" style="margin:0 0 2px">Você está em</span><span class="nm">${esc((aqui() || { name: S.me.label }).name)}</span></span><span class="e" style="color:var(--act);font-weight:700">Mudar</span></button>`
   : `<div class="pd" style="padding-top:4px;padding-bottom:16px"><p class="nm" style="font-size:19px;font-weight:700">Onde você está?</p><p class="mut sm" style="margin:4px 0 12px">Com isso o app acha o ponto mais perto e o caminho até ele.</p><div class="bs" style="padding:0">${IN_CLAUDE ? '' : `<button class="btn p w" type="button" data-act="gps">${ic('mira')}Usar minha localização</button>`}<button class="btn${IN_CLAUDE ? ' p' : ''}" type="button" data-act="where">${ic('search')}Digitar</button><button class="btn" type="button" data-act="pick">${ic('pin')}Marcar no mapa</button></div></div>`;
 const lineRow = (L0, e) => { const s = C.status(L0), off = shut(s); return `<button class="row" type="button" data-go="#l-${L0.n}">${plate(L0, { off })}<span class="t"><span class="nm">${esc(L0.name)}</span><span class="s${off ? ' bad' : ''}">${esc(brief(L0, s))}</span></span>${e || ''}</button>`; };
 const stopRow = (i, d) => `<button class="row" type="button" data-go="#p-${C.N.S.id[i]}" style="align-items:flex-start"><span class="t"><span class="nm">${esc(C.stopName(i))}</span><span class="s">Ponto ${C.N.S.id[i]}, ${esc(C.stopSub(i))}</span><span class="pls">${C.linesAt(i).slice(0, 9).map(l => plate(l, { s: 1, off: ['off', 'depois'].includes(C.status(l).st) })).join('')}${C.linesAt(i).length > 9 ? `<span class="mut sm">e mais ${C.linesAt(i).length - 9}</span>` : ''}</span></span>${d != null ? `<span class="e"><b>${mn(d * C.DET / C.WALK)}</b>${fm(d)}</span>` : ''}</button>`;
 
 // o ponto mais perto a pé: compara o caminho pelas ruas até os três mais próximos em linha reta
 function maisPerto() {
-  let b = null; for (const s of C.near(S.me.lat, S.me.lon, 3, 1200)) { if (b && s.d > b.r.len) break; const r = walk(S.me, C.stop(s.i)); if (!b || r.len < b.r.len) b = { i: s.i, r }; } return b;
+  let b = null; for (const s of C.near(S.me.lat, S.me.lon, 12, 1200).filter(q => C.embarca(q.i).length).slice(0, 3)) { if (b && s.d > b.r.len) break; const r = walk(S.me, C.stop(s.i)); if (!b || r.len < b.r.len) b = { i: s.i, r }; } return b;
+}
+// No terminal: as plataformas, da mais provável para a menos (net.js). sabe: dá para mostrar a primeira; sem isso, a tela pergunta.
+// A que a pessoa escolheu na mão vale por 2 horas, ou até ela sair do terminal, e fica como costume para a próxima vez
+function plataformas() {
+  const m = S.me, r = store.get('rec', null), V = C.plataformas(m.lat, m.lon, m.acc == null ? 30 : m.acc, C.costume({ fav: S.fav, favp: S.favp, rec: Array.isArray(r) ? [r[0], (Date.now() - r[1]) / 6e4] : null, ida: store.get('ida', {}) })), e = store.get('plat', null);
+  if (!V) { if (e) store.set('plat', null); return null; }
+  const k = e && Date.now() - e.at < 72e5 ? V.findIndex(q => C.N.S.id[q.i] === e.id) : -1; if (k > 0) V.unshift(...V.splice(k, 1));
+  V.sabe = k >= 0 || !V[1] || V[0].p >= 2 * V[1].p; return V;
+}
+// a pessoa disse em que plataforma está. Trocou logo depois: conta só a última
+function escolhePlat(id) {
+  const e = store.get('plat', null), J = store.get('ida', {}); if (e && Date.now() - e.at < 72e5 && J[e.id]) J[e.id]--;
+  store.set('plat', { id, at: Date.now() }); foiDe(id, J); vHome(true);
+}
+const foiDe = (id, J) => { J = J || store.get('ida', {}); J[id] = Math.min(9, (J[id] || 0) + 1); store.set('ida', J); };
+const platNome = i => { const p = C.stopName(i).split(' - Plataforma ')[1]; return p ? 'Plataforma ' + p : 'Ponto ' + C.N.S.id[i]; };
+function termHTML(V) {
+  const a = V[0].i, topo = `<span class="a"><span>Você está no ${esc(C.N.T[C.N.tm[a]].name)}</span></span>`, R = V.sabe ? V.slice(1) : V;
+  return `<div class="perto no">${V.sabe ? `<button type="button" data-go="#p-${C.N.S.id[a]}">${topo}<span class="nm">${esc(platNome(a))}</span><span class="prox" id="hp">${proxHTML(a)}</span></button>` : `<div>${topo}<span class="nm">Qual é a sua plataforma?</span></div>`}${R.length ? `<div class="chips"${V.sabe ? ' aria-label="Outras plataformas"' : ''}>${R.map(q => `<button type="button" data-plat="${C.N.S.id[q.i]}" aria-label="${esc(platNome(q.i))}, ${C.embarca(q.i).length > 1 ? 'linhas' : 'linha'} ${esc(C.embarca(q.i).map(l => l.n).join(', '))}"><b>${esc(platNome(q.i).replace('Plataforma ', ''))}</b>${C.embarca(q.i).map(l => plate(l, { s: 1 })).join('')}</button>`).join('')}</div>` : ''}</div>`;
 }
 // os próximos ônibus de um ponto, para o cartão: com a ondinha verde, ao vivo; sem ela, pela tabela
 function proxHTML(i) {
   const t = TM.get(C.N.S.id[i]), n = window.innerWidth < 350 ? 2 : 3;
-  const R = t && t.rows ? t.rows.filter(r => r.mins[0]).map(r => ({ n: r.line, m: r.mins[0].min - (Date.now() - t.at) / 6e4, ap: r.mins[0].ap })).filter(x => x.m > -1.5).sort((a, b) => a.m - b.m).slice(0, n) : [];
+  const R = t && t.rows ? t.rows.filter(r => r.mins[0] && !r.mins[0].antes).map(r => ({ n: r.line, m: nosso(i, r, r.mins[0].min - (Date.now() - t.at) / 6e4), ap: r.mins[0].ap })).filter(x => x.m > -1.5).sort((a, b) => a.m - b.m).slice(0, n) : [];
   if (R.length) return R.map(x => { const l = C.line(x.n); return `<span>${l ? plate(l) : `<span class="pl" style="--c:#5b6577">${esc(x.n)}</span>`}<b${x.ap ? '' : ' class="ok"'}>${x.m < 1 ? 'Agora' : Math.round(x.m) + ' min'}</b></span>`; }).join('');
   const l = C.linesAt(i), on = l.filter(q => !shut(C.status(q))), v = on.length ? on : l;
   return v.slice(0, n + 1).map(q => plate(q, { off: !on.length })).join('') + (v.length > n + 1 ? `<span class="mut" style="background:none;flex:none">e mais ${v.length - n - 1}</span>` : '');
@@ -2555,15 +2974,16 @@ function proxHTML(i) {
 let CASA = null; // o que o cartão do início mostra: { i, r }
 function vHome(keep) {
   S.view = 'home'; chrome({ aba: 'inicio' }); selo();
-  const v = CASA = S.me ? maisPerto() : null; VIZ = v && v.i;
+  const T = S.me && plataformas(), v = CASA = !S.me ? null : T ? T.sabe ? { i: T[0].i } : null : maisPerto(); VIZ = v && v.i;
   let h = '';
   if (!S.me) h = meRow();
+  else if (T) h = termHTML(T);
   else if (v) h = `<button class="perto" type="button" data-go="#p-${C.N.S.id[v.i]}"><span class="a"><span>Ponto mais perto</span><b>${ic('walk')}<span style="padding-top:2px">${mn(v.r.len / C.WALK)}, ${fm(v.r.len)}</span></b></span><span class="nm">${esc(C.stopName(v.i))}</span><span class="prox" id="hp">${proxHTML(v.i)}</span></button>`;
   else h = `<div class="pd" style="padding-top:4px;padding-bottom:16px"><p class="nm">Nenhum ponto a menos de 1,2 km</p><p class="mut sm" style="margin:3px 0 10px">Confira se o lugar marcado está certo.</p><button class="btn w" type="button" data-act="where">Mudar o lugar</button></div>`;
   if (S.me) {
-    h += meRow();
+    h += meRow() + guardaRow();
     const fav = S.fav.map(n => C.line(n)).filter(Boolean); if (fav.length) h += `<div class="hd">Favoritas</div>${fav.map(l => lineRow(l)).join('')}`;
-    const N = C.near(S.me.lat, S.me.lon, 60, 1200).filter(s => !v || s.i !== v.i), seen = new Set(v ? C.linesAt(v.i).map(l => l.n) : []), out = [];
+    const N = C.near(S.me.lat, S.me.lon, 60, 1200).filter(s => T ? C.N.tm[s.i] !== C.N.tm[T[0].i] : !v || s.i !== v.i), seen = new Set(v && !T ? C.linesAt(v.i).map(l => l.n) : []), out = [];
     for (const s of N) { const ls = C.linesAt(s.i).map(l => l.n); if (out.length < 2 || ls.some(n => !seen.has(n))) { out.push(s); ls.forEach(n => seen.add(n)); } if (out.length >= 7) break; }
     if (out.length) h += `<div class="hd">Outros pontos perto</div>${out.map(s => stopRow(s.i, s.d)).join('')}`;
   }
@@ -2572,8 +2992,8 @@ function vHome(keep) {
   h += `<p class="pd sm mut">Linhas, pontos e previsões do site da RMTC. O Linha ✓ não é um serviço da RMTC.</p>`;
   show(h, keep); if (!keep || snap === 'peek') setSnap('peek'); fabs();
   clearMap(); drawMe();
-  if (v) { addAll(LY.route, walkLine(v.r.pts)); LY.marks.addLayer(pin([C.N.S.lat[v.i], C.N.S.lon[v.i]], 'Mais perto')); ask(v.i); }
-  if (!keep && S.me) { if (v && v.r.len < 900) fit(v.r.pts, 16.4); else center([S.me.lat, S.me.lon], 16); if (GLM) map.casa(); }
+  if (v) { if (v.r) addAll(LY.route, walkLine(v.r.pts)); LY.marks.addLayer(pin([C.N.S.lat[v.i], C.N.S.lon[v.i]], T ? platNome(v.i) : 'Mais perto')); ask(v.i); }
+  if (!keep && S.me) { if (v && v.r && v.r.len < 900) fit(v.r.pts, 16.4); else center([S.me.lat, S.me.lon], T ? 19 : 16); if (GLM) map.casa(); }
   drawDots();
 }
 function vLines() {
@@ -2587,7 +3007,7 @@ function vLines() {
 const paraRow = () => `<div class="rota"><button type="button" data-act="where">${ic('locate')}<span class="t"><span>De</span><b>${S.me ? esc(S.me.label) : 'Escolha onde você está'}</b></span></button><button type="button" data-act="para">${ic('pin')}<span class="t"><span>Para</span><b>Para onde você vai?</b></span></button><button type="button" data-act="when">${ic('clock')}<span class="t"><span>Saída</span><b>${S.when ? `${dayName(S.when)}, às ${clk(S.when)}` : 'Agora'}</b></span></button></div>`;
 function vPlanejar() {
   S.view = 'planejar'; VIZ = null; chrome({ aba: 'planejar', tit: 'Planejar' }); fabs();
-  show(paraRow() + (S.rec.length ? `<div class="hd">Lugares recentes</div>${S.rec.map((o, i) => `<button class="row" type="button" data-rec="${i}">${ic('clock')}<span class="t"><span class="nm">${esc(o.name)}</span>${o.sub ? `<span class="s">${esc(o.sub)}</span>` : ''}</span></button>`).join('')}` : '')
+  show(paraRow() + lugares() + recentes()
     + `<div class="hd">Terminais</div>${C.N.T.slice().sort((a, b) => S.me ? G.dist(S.me.lat, S.me.lon, a.lat, a.lon) - G.dist(S.me.lat, S.me.lon, b.lat, b.lon) : a.name < b.name ? -1 : 1).map(t => `<button class="row" type="button" data-term="${esc(t.name)}">${ic('bus')}<span class="t nm">${esc(t.name)}</span>${S.me ? `<span class="e">${fm(G.dist(S.me.lat, S.me.lon, t.lat, t.lon))}</span>` : ''}</button>`).join('')}`);
   setSnap('pag');
 }
@@ -2611,8 +3031,8 @@ function vAvisos() {
 function vFav() {
   S.view = 'fav'; VIZ = null; chrome({ volta: 1, tit: 'Favoritas' }); fabs();
   const F = S.fav.map(n => C.line(n)).filter(Boolean), P = S.favp.map(id => C.N.byId.get(id)).filter(i => i != null);
-  show(F.length || P.length ? (F.length ? `<div class="hd">Linhas</div>${F.map(l => lineRow(l)).join('')}` : '') + (P.length ? `<div class="hd">Pontos</div>${P.map(i => stopRow(i, S.me ? G.dist(S.me.lat, S.me.lon, C.N.S.lat[i], C.N.S.lon[i]) : null)).join('')}` : '')
-    : `<div class="pd" style="padding-top:44px;text-align:center"><span style="display:grid;place-items:center;color:var(--act)"><svg class="ic" style="width:44px;height:44px"><use href="#i-star"/></svg></span><p class="nm" style="margin-top:12px;font-size:18px">Nenhuma favorita ainda</p><p class="mut" style="margin:4px auto 0;max-width:270px">Toque na estrela de uma linha ou de um ponto para achar rápido aqui.</p></div>`);
+  show(`<div class="hd">Lugares</div>${S.lug.map((o, i) => `<div class="row dup"><button type="button" data-lug="${i}">${lugMiolo(o)}</button><button type="button" class="e" data-act="lugE" data-i="${i}" aria-label="Mudar ${esc(o.name)}">Mudar</button></div>`).join('')}${guardaRow(true)}` + (F.length || P.length ? (F.length ? `<div class="hd">Linhas</div>${F.map(l => lineRow(l)).join('')}` : '') + (P.length ? `<div class="hd">Pontos</div>${P.map(i => stopRow(i, S.me ? G.dist(S.me.lat, S.me.lon, C.N.S.lat[i], C.N.S.lon[i]) : null)).join('')}` : '')
+    : `<div class="pd" style="padding-top:44px;text-align:center"><span style="display:grid;place-items:center;color:var(--act)"><svg class="ic" style="width:44px;height:44px"><use href="#i-star"/></svg></span><p class="nm" style="margin-top:12px;font-size:18px">Nenhuma linha ou ponto ainda</p><p class="mut" style="margin:4px auto 0;max-width:270px">Toque na estrela de uma linha ou de um ponto para achar rápido aqui.</p></div>`));
   setSnap('pag');
 }
 
@@ -2622,13 +3042,17 @@ let PLL = null; // como chegar até a linha aberta
 function vLine(L0, d, keep) {
   S.view = 'line'; S.L = L0;
   const B = L0.p.map(bestStop);
-  if (d == null) d = B[0] && B[1] ? (B[1].r.len < B[0].r.len ? 1 : 0) : 0;
+  if (d == null) { // o sentido que passa mais perto. No terminal os dois ficam lado a lado: vale o da plataforma da pessoa
+    const V = S.me && plataformas(), q = V && V.sabe ? L0.p.findIndex(p => { const k = p.st.indexOf(V[0].i); return k >= 0 && k < p.st.length - 1; }) : -1;
+    d = q >= 0 ? q : B[0] && B[1] && B[1].r.len < B[0].r.len ? 1 : 0;
+  }
   S.d = d; const p = L0.p[d], key = L0.n + d; C.geom(p);
   let k = S.lk[key], my = null; const picked = k != null;
   if (!picked && B[d]) { k = B[d].k; my = B[d]; } else if (picked && S.me) my = { k, r: walk(S.me, C.stop(p.st[k])) };
   S.far = !!(my && my.r.len > FAR);
   S.k = k; S.my = my;
   VIZ = null;
+  if (S.ldt[key]) { const q = C.desceEm(p, k == null ? 0 : k + 1, S.ldt[key], false, walk); if (q) S.lto[key] = q.k; } // embarca em outro ponto, ou chegaram as ruas que faltavam
   const to = S.lto[key], st = C.status(L0), fav = S.fav.includes(L0.n), off = shut(st);
   chrome({ volta: 1, meio: `<div class="sign${keep === 'flip' ? ' flip' : ''}" style="--c:${colP(L0)}"><span class="n">${esc(L0.n)}</span><div class="d"><b>${esc(p.dest)}</b><span>${TY[L0.ty][0]}, ${d ? 'volta' : 'ida'}</span></div></div>`,
     dir: icb('flip', 'swap', 'Trocar o sentido para ' + esc(L0.p[1 - d].dest)) + icb('fav', 'star', fav ? 'Tirar das favoritas' : 'Guardar nas favoritas', fav) }); fabs();
@@ -2665,12 +3089,12 @@ function vLine(L0, d, keep) {
   if (my && !S.far) addAll(LY.route, walkLine(my.r.pts));
   dots = { p }; drawDots();
   if (k != null && !(S.far && !picked)) LY.marks.addLayer(pin([C.N.S.lat[p.st[k]], C.N.S.lon[p.st[k]]], my && !S.far ? 'Pegue aqui' : 'Ponto ' + C.N.S.id[p.st[k]]));
-  if (to != null) LY.marks.addLayer(pin([C.N.S.lat[p.st[to]], C.N.S.lon[p.st[to]]], 'Desça aqui', 1));
+  if (to != null) { const B = C.stop(p.st[to]), o = S.ldt[key]; LY.marks.addLayer(pin([B.lat, B.lon], 'Desça aqui', 1)); if (o) { addAll(LY.route, walkLine(walk(B, o).pts)); LY.marks.addLayer(pin([o.lat, o.lon], o.name.slice(0, 26), 2)); } }
   if (keep !== true) { if (my && !S.far) fit(my.r.pts, 16.5); else fit(S.far ? m.pts.concat([[S.me.lat, S.me.lon]]) : m.pts, 14); }
   if (k != null && !S.far) askK(p, k); if (to != null) askK(p, to);
   if (S.far && !picked && !off) later(() => { if (S.view === 'line' && S.L === L0 && S.d === d) { toLine(p); toLinePaint(true); } });
   trackBus();
-  store.set('rec', L0.n);
+  store.set('rec', [L0.n, Date.now()]);
 }
 const later = f => setTimeout(f, 30); // deixa a tela aparecer antes da conta mais pesada
 // quais ônibus levam até esta linha
@@ -2692,8 +3116,8 @@ function etaHTML(p, k, walkMin, b) {
   const t = TM.get(C.N.S.id[p.st[k]]), e = eta(p, k);
   if (e && e.mins) {
     const x = e.mins.filter(m => goodFor(m, p, b)), v = x.length ? x : e.mins, f = v[0], miss = walkMin != null && f.min < walkMin - 1, nx = v[1], other = spots(p, k).length > 1 && e.i !== p.st[k] || (p.alt[k] ? 1 : 0);
-    const end = f.cut != null ? C.stopName(p.st[f.cut]).split(' - ')[0] : '';
-    return `<div class="eta"><span class="big">${f.min < 1 ? 'Agora' : f.min < 100 ? Math.round(f.min) + '<small>min</small>' : mn(f.min)}</span><span class="x">${f.ap ? 'Pela tabela da RMTC' : `<span class="viv">${ic('vivo')}Ao vivo</span>`}<br>${nx ? 'Depois, em ' + Math.round(nx.min) + ' min' : 'Sem previsão do seguinte'}</span></div><p class="pd sm" id="bnote" style="padding-bottom:0"${busNote() ? '' : ' hidden'}>${esc(busNote())}</p>${end ? `<p class="pd sm warn" style="padding-bottom:0">Esse ônibus vai só até o ${esc(end)}${b != null && b > f.cut ? ': não chega onde você vai descer' : ''}.</p>` : f.alt ? `<p class="pd sm warn" style="padding-bottom:0">O letreiro desse ônibus é ${esc(G.prettyDest(f.dest))}. Confirme com o motorista se ele vai até onde você precisa.</p>` : ''}${other ? `<p class="pd sm" style="padding-bottom:0">${esc((C.stopName(e.i).split(' - ')[1] || ''))}, pela RMTC.</p>` : ''}${miss ? `<p class="pd sm warn" style="padding-bottom:0">Andando você leva ${mn(walkMin)}: ${nx && nx.min >= walkMin - 1 ? 'conte com o de ' + Math.round(nx.min) + ' min.' : 'esse ônibus passa antes de você chegar.'}</p>` : ''}`;
+    const end = f.cut != null ? C.stopName(p.st[f.cut]).split(' - ')[0] : '', ul = ultimoTxt(p, k);
+    return `<div class="eta"><span class="big">${f.min < 1 ? 'Agora' : f.min < 100 ? Math.round(f.min) + '<small>min</small>' : mn(f.min)}</span><span class="x">${k && !f.antes && !f.ap ? `<span class="viv">${ic('vivo')}${fonte(f, k)}</span>` : fonte(f, k) + (f.antes || f.ac ? '' : f.ap ? ' da RMTC' : ' pela RMTC')}<br>${nx ? 'Depois, em ' + Math.round(nx.min) + ' min' : 'Sem previsão do seguinte'}</span></div><p class="pd sm" id="bnote" style="padding-bottom:0"${busNote() ? '' : ' hidden'}>${esc(busNote())}</p>${f.ac ? `<p class="pd sm" style="padding-bottom:0">${esc(acTxt(f))}</p>` : ''}${ul ? `<p class="pd sm" style="padding-bottom:0">${esc(ul)}</p>` : ''}${f.antes ? `<p class="pd sm warn" style="padding-bottom:0">Pode vir outro antes desse: no lugar do tempo do próximo, a RMTC escreveu “${esc(f.antes)}”.</p>` : ''}${end ? `<p class="pd sm warn" style="padding-bottom:0">Esse ônibus vai só até o ${esc(end)}${b != null && b > f.cut ? ': não chega onde você vai descer' : ''}.</p>` : f.alt ? `<p class="pd sm warn" style="padding-bottom:0">O letreiro desse ônibus é ${esc(G.prettyDest(f.dest))}. Confirme com o motorista se ele vai até onde você precisa.</p>` : ''}${other ? `<p class="pd sm" style="padding-bottom:0">${esc((C.stopName(e.i).split(' - ')[1] || ''))}, pela RMTC.</p>` : ''}${miss ? `<p class="pd sm warn" style="padding-bottom:0">Andando você leva ${mn(walkMin)}: ${nx && nx.min >= walkMin - 1 ? 'conte com o de ' + Math.round(nx.min) + ' min.' : 'esse ônibus passa antes de você chegar.'}</p>` : ''}`;
   }
   if (!LIVE) return '<p class="pd sm mut">O tempo ao vivo até o ônibus chegar aparece no app instalado no celular.</p>';
   if (t && t.err) return errHTML(t.err, p.st[k]);
@@ -2701,10 +3125,10 @@ function etaHTML(p, k, walkMin, b) {
   return '<p class="pd sm mut">Buscando a previsão da RMTC…</p>';
 }
 const platNote = (p, k) => p.alt[k] ? `<p class="pd sm warn" style="padding-top:0">Neste terminal a linha usa ${esc([p.st[k]].concat(p.alt[k]).map(i => C.stopName(i).split(' - ')[1]).join(' ou '))}. Confira a placa.</p>` : '';
-function tripHTML(p, a, b, walkMin) {
-  const w = waitT(p, a, walkMin || 0, b), r = rideT(p, a, b), tot = (walkMin || 0) + (w.t || 0) + r.t;
+function tripHTML(p, a, b, walkMin, o) { // o: o lugar aonde ela vai a pé depois de descer
+  const w = waitT(p, a, walkMin || 0, b), r = rideT(p, a, b), z = o ? walk(C.stop(p.st[b]), o).len : 0, tot = (walkMin || 0) + (w.t || 0) + r.t + z / C.WALK;
   const run = C.status(p.L).st;
-  return `<div class="pd" style="padding-top:2px"><p class="mut sm">Descer ${esc(G.inAt(C.stopName(p.st[b])))}, ${pts(C.nparadas(p, a, b))} depois</p><p style="font-size:21px;font-weight:700;margin-top:3px">${w.t == null ? `${mn(r.t)} dentro do ônibus` : `${mn(tot)} até lá, chega às ${clk(Date.now() + tot * 6e4)}`}</p><p class="mut sm">${[walkMin ? mn(walkMin) + ' a pé' : '', w.t != null ? mn(w.t) + (w.live ? ' de espera (ao vivo)' : ' de espera, em média') : '', mn(r.t) + ' no ônibus' + (r.live ? ' (previsão da RMTC)' : ', estimado')].filter(Boolean).join(', ')}${['off', 'depois'].includes(run) && !w.live ? '. A linha não está circulando agora.' : '.'}</p></div>`;
+  return `<div class="pd" style="padding-top:2px"><p class="mut sm">Descer ${esc(G.inAt(C.stopName(p.st[b])))}, ${pts(C.nparadas(p, a, b))} depois${o ? `, e andar ${fm(z)} ${esc(G.ateAt(o.name))}` : ''}</p><p style="font-size:21px;font-weight:700;margin-top:3px">${w.t == null ? `${mn(r.t)} dentro do ônibus` : `${mn(tot)} até lá, chega às ${clk(Date.now() + tot * 6e4)}`}</p><p class="mut sm">${[walkMin ? mn(walkMin) + ' a pé' : '', w.t != null ? mn(w.t) + (w.live ? w.ini ? ' de espera (saída prevista)' : w.ac ? ' de espera (nossa conta)' : ' de espera (ao vivo)' : ' de espera, em média') : '', mn(r.t) + ' no ônibus' + (r.live ? ' (previsão da RMTC)' : ', estimado'), o ? 'e ' + mn(z / C.WALK) + ' a pé no fim' : ''].filter(Boolean).join(', ')}${['off', 'depois'].includes(run) && !w.live ? '. A linha não está circulando agora.' : '.'}</p></div>`;
 }
 function paintTimes() {
   if (NAV) { navPaint(); return; }
@@ -2715,9 +3139,9 @@ function paintTimes() {
     if (S.k == null) return;
     const w = S.my ? S.my.r.len / C.WALK : null, e = $('#leta'), t = $('#ltrip'), to = S.lto[S.L.n + S.d];
     if (e) e.innerHTML = S.far ? '' : etaHTML(p, S.k, w, to != null && to > S.k ? to : null);
-    if (t) t.innerHTML = to != null && to > S.k ? tripHTML(p, S.k, to, S.far ? null : w) : '';
+    if (t) t.innerHTML = to != null && to > S.k ? tripHTML(p, S.k, to, S.far ? null : w, S.ldt[S.L.n + S.d]) : '';
   } else if (S.view === 'stop') stopTimesPaint();
-  else if (S.view === 'home') { const e = $('#hp'), h = CASA && e ? proxHTML(CASA.i) : ''; if (h && e.innerHTML !== h) e.innerHTML = h; }
+  else if (S.view === 'home') { const e = $('#hp'), h = CASA && e ? proxHTML(CASA.i) : ''; if (h && e.innerHTML !== h) { e.innerHTML = h; if (snap === 'peek') setSnap('peek', true); } } // a resposta da RMTC muda a altura do cartão
   else if (S.view === 'plan') planPaint();
   else if (S.view === 'opt') optPaint();
 }
@@ -2741,10 +3165,10 @@ function stopTimesPaint() {
   for (const [l, d, k] of C.N.S.at[i]) { const q = l + '-' + d; if (seen.has(q)) continue; seen.add(q); PP.push([C.N.L[l].p[d], k]); }
   const known = new Set(PP.map(([p]) => G.lineKey(p.L.n))), more = t && t.rows ? t.rows.filter(r => !known.has(G.lineKey(r.line))) : [];
   const late = s => ['off', 'depois'].includes(s.st) ? 90 : 0;
-  const v = PP.map(([p, k]) => ({ p, e: etaAt(p, i, k), s: C.status(p.L) })).sort((a, b) => (a.e && a.e.mins ? a.e.mins[0].min : 900 + late(a.s)) - (b.e && b.e.mins ? b.e.mins[0].min : 900 + late(b.s)));
+  const v = PP.map(([p, k]) => ({ p, k, e: etaAt(p, i, k), s: C.status(p.L) })).sort((a, b) => (a.e && a.e.mins ? a.e.mins[0].min : 900 + late(a.s)) - (b.e && b.e.mins ? b.e.mins[0].min : 900 + late(b.s)));
   const T1 = m => m.min < 1 ? 'Agora' : Math.round(m.min) + ' min';
   e.innerHTML = (t && t.err ? errHTML(t.err, i) : '') + `<div class="hd" style="padding-top:6px">Linhas neste ponto${LIVE && t && t.rows ? `<span class="mut sm" style="font-weight:400">ao vivo, ${clk(t.at)}</span>` : ''}</div>` +
-    v.map(({ p, e, s }) => { const off = ['off', 'depois'].includes(s.st), m = e && e.mins, cut = m && m[0].cut != null ? C.stopName(p.st[m[0].cut]).split(' - ')[0] : ''; return `<button class="row" type="button" data-go="#l-${p.L.n}-${p.d}">${plate(p.L, { off: off && !m })}<span class="t"><span class="nm">${esc(p.dest)}</span><span class="s">${m ? (m[0].ap ? 'Pela tabela' : 'Ao vivo') + (m[1] ? ', depois em ' + Math.round(m[1].min) + ' min' : '') + (cut ? '. Vai só até o ' + esc(cut) : '') : esc(brief(p.L, s))}</span></span>${m ? `<span class="e"><b>${T1(m[0])}</b></span>` : ''}</button>`; }).join('') + more.map(r => { const l = C.line(r.line); return `<div class="row">${l ? plate(l) : `<span class="pl" style="--c:#3a4656">${esc(r.line)}</span>`}<span class="t"><span class="nm">${esc(G.prettyDest(r.dest))}</span><span class="s">${r.mins[0].ap ? 'Pela tabela' : 'Ao vivo'}</span></span><span class="e"><b>${T1(r.mins[0])}</b></span></div>`; }).join('') + (PP.length || more.length ? '' : '<p class="pd mut">Este código é de uma entrada ou saída de terminal. Procure a plataforma da sua linha.</p>') + (LIVE ? '' : '<p class="pd mut sm">Os minutos até cada ônibus chegar aparecem no app instalado no celular.</p>');
+    v.map(({ p, k, e, s }) => { const off = ['off', 'depois'].includes(s.st), m = e && e.mins, cut = m && m[0].cut != null ? C.stopName(p.st[m[0].cut]).split(' - ')[0] : ''; return `<button class="row" type="button" data-go="#l-${p.L.n}-${p.d}">${plate(p.L, { off: off && !m })}<span class="t"><span class="nm">${esc(p.dest)}</span><span class="s">${m ? fonte(m[0], k) + (m[1] ? ', depois em ' + Math.round(m[1].min) + ' min' : '') + (cut ? '. Vai só até o ' + esc(cut) : '') : esc(brief(p.L, s))}</span></span>${m ? `<span class="e"><b>${T1(m[0])}</b></span>` : ''}</button>`; }).join('') + more.map(r => { const l = C.line(r.line); return `<div class="row">${l ? plate(l) : `<span class="pl" style="--c:#3a4656">${esc(r.line)}</span>`}<span class="t"><span class="nm">${esc(G.prettyDest(r.dest))}</span><span class="s">${r.mins[0].ap ? 'Pela tabela' : 'Ao vivo'}</span></span><span class="e"><b>${T1(r.mins[0])}</b></span></div>`; }).join('') + (PP.length || more.length ? '' : '<p class="pd mut">Este código é de uma entrada ou saída de terminal. Procure a plataforma da sua linha.</p>') + (LIVE ? '' : '<p class="pd mut sm">Os minutos até cada ônibus chegar aparecem no app instalado no celular.</p>');
 }
 
 // ---------- como chegar ----------
@@ -2777,7 +3201,7 @@ function timeOf(x, P) {
   for (const g of x.I) {
     if (g.k === 'w') { const v = g.r.len / C.WALK; T.push({ v }); t += v; continue; }
     const w = waitT(g.p, g.a, t, g.b, g.tw, c), r = g.b == null ? { t: 0 } : rideT(g.p, g.a, g.b, c), ww = w.t == null ? 12 : w.t;
-    T.push({ v: r.t, w: ww, wl: w.live, at: w.at, by: w.p, rl: r.live, unk: w.t == null, none: w.none });
+    T.push({ v: r.t, w: ww, wl: w.live, wi: w.ini, wa: w.ac, at: w.at, by: w.p, rl: r.live, unk: w.t == null, none: w.none });
     if (first) { live = w.live; none = !!w.none; first = false; }
     t += ww + r.t;
   }
@@ -2796,14 +3220,14 @@ function order(P) {
   if (LIVE && !P.r.at) v.sort((a, b) => (a.T.none ? 999 : 0) + a.T.t - (b.T.none ? 999 : 0) - b.T.t);
   return v;
 }
-// uma opção por linha da lista: ônibus, onde embarcar, onde trocar e a hora de chegada
-function optRows(P, hash) {
-  const v = order(P);
+// uma opção por linha da lista: ônibus, onde embarcar, onde trocar e a hora de chegada. h: a do destaque, que já apareceu
+function optRows(P, hash, h) {
+  const v = order(P), linhas = x => x.legs.map(g => g.p.L.n).join('>');
   const fast = v.length > 1 ? v.reduce((a, b) => (b.T.none ? 999 : 0) + b.T.t < (a.T.none ? 999 : 0) + a.T.t ? b : a) : null;
-  return v.map(z => {
+  return v.filter(z => !h || (z.i !== h.i && !(linhas(z.x) === linhas(h.x) && z.T.t > h.T.t - 3))).map(z => {
     const { x, i, T } = z, tag = z === fast ? 'Mais rápida' : x.tag === 'Mais rápida' ? '' : x.tag;
     const B = busLegs(x), g = B[0], b = T.T[x.I.indexOf(g)], sw = B.slice(1).map(q => C.stopName(q.p.st[q.a]).split(' - ')[0]).filter((n, j, a) => a.indexOf(n) === j);
-    const go1 = b.none ? `<span class="s bad">A RMTC não mostra o ${esc(orList(names(g)))} chegando agora</span>` : `<span class="s">${b.wl ? `O ${esc(b.by.L.n)} passa em ${Math.max(1, Math.round(b.at))} min, ao vivo` : b.unk ? 'Horário da linha sem tabela' : `Espera média de ${mn(b.w)} pelo ${esc(orList(names(g).slice(0, 3)))}`}</span>`;
+    const go1 = b.none ? `<span class="s bad">A RMTC não mostra o ${esc(orList(names(g)))} chegando agora</span>` : `<span class="s">${b.wl ? vemTxt(b, b.by.L.n) : b.unk ? 'Horário da linha sem tabela' : `Espera média de ${mn(b.w)} pelo ${esc(orList(names(g).slice(0, 3)))}`}</span>`;
     return `<button class="row" type="button" data-go="#${hash}-${i}" style="align-items:flex-start"><span class="t">${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${legsHTML(x, T)}<span class="s" style="margin-top:8px;color:var(--ink)">Embarque ${esc(G.inAt(C.stopName(g.p.st[g.a])))}${sw.length ? '. Troque ' + esc(sw.map(G.inAt).join(' e ')) : ''}</span>${go1}</span><span class="e"><b>${mn(T.t)}</b>chega ${clk(base0(P) + T.t * 6e4)}</span></button>`;
   }).join('');
 }
@@ -2829,28 +3253,90 @@ const planKey = () => [S.me.lat, S.me.lon, S.dest.lat, S.dest.lon, S.when || '']
 function makePlan() {
   const k = planKey();
   if (PL && PL.k === k && Date.now() - PL.at < 3e5) return PL;
-  const r = C.plan(S.me, S.dest, { at: S.when || undefined, cut: S.when ? undefined : cuts() });
+  const perto = meuTerm() == null ? maisPerto() : null; // o mesmo da tela inicial
+  const r = C.plan(S.me, S.dest, { at: S.when || undefined, cut: S.when ? undefined : cuts(), perto: perto ? perto.i : undefined });
   // quem abriu uma linha antes quer ver primeiro as opções que passam por ela
   if (S.via) r.opts.sort((a, b) => (busLegs2(b).includes(S.via) ? 1 : 0) - (busLegs2(a).includes(S.via) ? 1 : 0));
+  if (DQ && DQ.dela && DQ.k === k && r.perto && r.perto.x && chaveOp(r.perto.x) === DQ.v && !r.opts.some(x => chaveOp(x) === DQ.v)) r.opts.push(r.perto.x); // refez as contas: a escolha dela continua
   r.opts.forEach(x => refine(S.me, S.dest, x)); PL = { k, at: Date.now(), r, kind: 'dest' };
   if (!r.at) r.opts.forEach(askFirst);
   return PL;
 }
 const busLegs2 = x => x.legs.flatMap(names);
 const tripPts = I => I.flatMap(g => g.k === 'w' ? g.r.pts : g.b == null ? [[C.N.S.lat[g.p.st[g.a]], C.N.S.lon[g.p.st[g.a]]]] : G.slice(C.geom(g.p), g.p.s[g.a], g.p.s[g.b]));
-// já mostra no mapa o caminho da primeira opção da lista
-function planMap(still) { const x = PL && PL.r.opts.length ? order(PL)[0].x : null; if (!x || (still && PL.map === x)) return; PL.map = x; clearMap(); drawMe(); drawTrip(x.I, 0); if (!still) fit(tripPts(x.I).concat([[S.me.lat, S.me.lon]]), 15.5); }
+// já mostra no mapa o caminho do destaque
+function planMap(still) { const x = PL && PL.r.opts.length ? principal(PL).x : null; if (!x || (still && PL.map === x)) return; PL.map = x; clearMap(); drawMe(); drawTrip(x.I, 0); if (!still) fit(tripPts(x.I).concat([[S.me.lat, S.me.lon]]), 15.5); }
 function planPaint() {
   const e = $('#opts'); if (!e || !PL) return;
   if (learnCuts(PL)) { PL = null; makePlan(); planMap(); }
-  const r = PL.r, d = S.dest, wk = G.dist(S.me.lat, S.me.lon, d.lat, d.lon) < 2600 ? walk(S.me, d) : null;
-  let h = closedNote(r) + (r.at ? '' : cutNote());
-  if (wk && wk.len < 2400) h += `<button class="row" type="button" data-act="walkAll">${ic('walk')}<span class="t"><span class="nm">Ir a pé</span><span class="s">${fm(wk.len)} pelas ruas</span></span><span class="e"><b>${mn(wk.len / C.WALK)}</b></span></button>`;
-  if (r.opts.length) h += `<div class="hd">${r.opts.length > 1 ? 'Opções de ônibus' : 'De ônibus'}</div>` + optRows(PL, 'opcao');
-  else h += `<p class="pd">${r.far === 'o' ? 'Não há ponto de ônibus perto de onde você está.' : r.far === 'd' ? 'Não há ponto de ônibus perto desse destino.' : 'Não achei caminho de ônibus com até quatro ônibus.'}</p>`;
-  h += `<div class="bs" style="padding-top:14px"><a class="btn l" target="_blank" rel="noopener" href="${gDir(S.me, d)}">${ic('out')}Conferir no Google Maps</a></div>`;
-  e.innerHTML = h;
+  const r = PL.r, d = S.dest, wk = G.dist(S.me.lat, S.me.lon, d.lat, d.lon) < 2600 ? walk(S.me, d) : null, h = r.opts.length ? principal(PL) : null;
+  const pe = wk && wk.len < 2400 ? `<button class="row" type="button" data-act="walkAll">${ic('walk')}<span class="t"><span class="nm">Ir a pé</span><span class="s">${fm(wk.len)} pelas ruas</span></span><span class="e"><b>${mn(wk.len / C.WALK)}</b></span></button>` : '', antes = !h || (pe && wk.len / C.WALK <= h.T.t);
+  let t = closedNote(r) + (r.at ? '' : cutNote()) + (antes ? pe : '');
+  if (h) {
+    CP = PL; S.o = h.i; const o = (antes ? '' : pe) + optRows(PL, 'opcao', h);
+    t += caminhoHTML(h, PL) + (o ? `<div class="hd" id="outros">Outros jeitos de ir</div>${o}` : '');
+  } else t += `<p class="pd">${r.far === 'o' ? 'Não há ponto de ônibus perto de onde você está.' : r.far === 'd' ? 'Não há ponto de ônibus perto desse destino.' : 'Não achei caminho de ônibus com até quatro ônibus.'}</p>`;
+  t += `<div class="bs" style="padding-top:14px"><a class="btn l" target="_blank" rel="noopener" href="${gDir(S.me, d)}">${ic('out')}Conferir no Google Maps</a></div>`;
+  if (e.t !== t) e.innerHTML = e.t = t;
   if (PL.map) planMap(true);
+}
+
+// ---------- o ponto em destaque e o caminho explicado ----------
+/* Quem escolhe é caminho.js: o ponto mais perto que leva até lá sem estragar a viagem. Os tempos ao vivo mudam com a tela aberta, e a pessoa pode
+   já estar andando até o ponto. Por isso, passados os primeiros segundos, o destaque só muda se o ônibus dele sumir da RMTC ou se outra opção
+   ficar mais de 6 minutos melhor. DQ: { k: de onde, para onde e quando, v: a opção, em: desde quando, dela: foi ela que escolheu } */
+let DQ = null, PS = null; // PS: os passos que estão na tela
+const meuTerm = () => { const q = C.near(S.me.lat, S.me.lon, 1, 60)[0], t = q ? C.N.tm[q.i] : -1; return t < 0 ? null : t; }; // o terminal onde a pessoa está
+const chaveOp = x => CM.emb(x) + ':' + x.legs.map(g => g.p.L.n).join('>');
+function principal(P) {
+  const k = planKey(), V = P.r.opts.map((x, i) => ({ x, i, T: timeOf(x, P) })), via = S.via ? V.filter(v => busLegs2(v.x).includes(S.via)) : [], A = via.length ? via : V;
+  const Z = A.map(({ x, T }) => ({ w: x.I[0].k === 'w' ? x.I[0].r.len : 0, t: T.t + (T.none ? 999 : 0), n: x.legs.length, a: x.I.reduce((m, g) => m + (g.k === 'w' ? g.r.len : 0), 0) })), n = CM.destaque(Z), sug = A[n];
+  const ant = DQ && DQ.k === k ? DQ : null, q = ant && (ant.dela ? V : A).find(v => chaveOp(v.x) === ant.v);
+  if (q && ant.dela) return Object.assign(q, { sug });
+  if (q && !q.T.none && Date.now() - ant.em > 8e3 && Z[A.indexOf(q)].t - Z[n].t <= 6) return q;
+  DQ = { k, v: chaveOp(sug.x), em: ant ? ant.em : Date.now() }; return sug;
+}
+// ela prefere o ponto mais perto, mesmo demorando mais; ou volta para o sugerido
+function trocaIda() {
+  const x = DQ && DQ.dela ? null : PL.r.perto.x; if (x && !PL.r.opts.some(o => chaveOp(o) === chaveOp(x))) { refine(S.me, S.dest, x); PL.r.opts.push(x); askFirst(x); }
+  DQ = { k: planKey(), v: x ? chaveOp(x) : '', em: 0, dela: !!x }; planPaint(); planMap(); $('#body').scrollTop = 0;
+}
+// quando passam os ônibus que servem, no ponto onde a viagem começa. Com a ondinha verde é ao vivo
+function proxIda(g, P) {
+  const Q = [g].concat(g.tw || []).map(q => { const e = P.r.at ? null : eta(q.p, q.a), m = e && e.mins && e.mins.find(z => !z.antes && goodFor(z, q.p, q.b)); return { L: q.p.L, m: m ? m.min : null, ap: m && m.ap }; }), R = Q.filter(q => q.m != null).sort((a, b) => a.m - b.m);
+  return R.length ? R.slice(0, 3).map(q => `<span>${plate(q.L)}<b${q.ap ? '' : ' class="ok"'}>${q.m < 1 ? 'Agora' : Math.round(q.m) + ' min'}</b></span>`).join('') : Q.slice(0, 4).map(q => plate(q.L)).join('');
+}
+function caminhoHTML(v, P) {
+  const { x, T } = v, t0 = base0(P), dest = P.kind === 'dest' ? S.dest : null, w = x.I[0].k === 'w' ? x.I[0] : null, B = busLegs(x), g = B[0], s = C.stop(g.p.st[g.a]), pl = platNome(s.i), term = C.N.tm[s.i] >= 0, tn = term && C.N.T[C.N.tm[s.i]].name, no = term && S.me && meuTerm() === C.N.tm[s.i];
+  const z = S.view !== 'plan' ? null : v.sug && v.sug !== v ? { t: CM.trocou(C, x, v.sug.x, T.t - v.sug.T.t), b: 'Voltar' } : DQ.dela ? null : (() => { const o = CM.outroPonto(C, x, P.r.perto, P.r.perto && walk(S.me, C.stop(P.r.perto.i)).len); return o && { t: o.t, b: o.k === 'pior' ? 'Ir por ele' : '' }; })();
+  const hora = clk(t0 + T.t * 6e4);
+  PS = { x, L: CM.ensina(C, x.I, T.T, { t0, dest: dest ? dest.name : '', tm: no ? C.N.tm[s.i] : null, vem: i => { const q = T.T[i], b = x.I[i]; return q.none && b === g ? 'Sem previsão da RMTC agora' : q.wl ? vemTxt(q, q.by !== b.p && q.by.L.n) : q.unk ? 'A RMTC não publica a tabela desta linha' : `Espera média de ${mn(q.w)}`; } }) };
+  return `<button type="button" class="ida" data-passo="0" data-ponto="${s.id}"><span class="a"><span>${w ? 'Vá até este ponto' : 'Você já está no ponto certo'}</span>${w ? `<b>${ic('walk')}<span>${mn(w.r.len / C.WALK)}, ${fm(w.r.len)}</span></b>` : ''}</span><span class="nm">${esc(!term ? s.name : no ? pl : tn)}</span><span class="s">${esc(term ? (no ? tn : pl) : `Ponto ${s.id}${s.sub ? ', ' + s.sub.split(',')[0] : ''}`)}</span><span class="prox">${proxIda(g, P)}</span><span class="f">${dest ? 'Você chega' : 'Você embarca no ' + esc(P.p.L.n)} às <b>${hora}</b>, em ${mn(T.t)}${P.r.at ? '' : T.live ? '' : ', pela tabela'}</span></button>`
+    + (z ? `<div class="nt" id="outro"><span>${esc(z.t)}</span>${z.b ? `<button type="button" data-act="trocaIda">${z.b}</button>` : ''}</div>` : '')
+    + `<div class="bs"><button class="btn p" type="button" data-act="start">${ic('play')}Começar</button>${S.view === 'opt' && dest ? `<a class="btn" target="_blank" rel="noopener" href="${gDir(S.me, dest)}">${ic('out')}Google Maps</a>` : ''}</div>`
+    + (T.none ? `<p class="pd sm bad" style="padding-top:0">A RMTC não mostra ônibus do ${esc(orList(names(g)))} chegando agora neste ponto. Confira antes de sair.</p>` : '')
+    + `<div class="hd">O caminho todo</div><p class="pd sm mut" style="padding-top:0">Toque em Começar e o app mostra um passo de cada vez, com o aviso de descer.</p><ol class="tl como">${PS.L.map((p, j) => {
+      const b = x.I[p.i], L0 = p.L, n = L0 && p.k === 'b' ? p.b.indexOf(' ' + L0.n + ' ') : -1, av = p.k === 'b' && SHORT[L0.n] && b.b != null && /Eixo/.test(L0.name) ? `<span class="s warn">Olhe o letreiro: algumas viagens do ${esc(L0.n)} terminam no ${SHORT[L0.n]}.</span>` : '';
+      return `<li class="${p.k === 'w' ? 'wk' : p.k === 'fim' ? 'my' : p.k}"${L0 ? ` style="--c:${col(L0)}"` : ''}><button type="button" data-passo="${j}"><span class="hr">${clk(p.h)}</span><span class="nm">${n < 0 ? esc(p.b) : `${esc(p.b.slice(0, n))} ${plate(L0, { s: 1 })} ${esc(p.b.slice(n + L0.n.length + 2))}`}</span>${p.s.map(t => `<span class="s">${esc(t)}</span>`).join('')}${av}</button></li>`;
+    }).join('')}</ol><button class="row" type="button" data-act="novato">${ic('info')}<span class="t">Nunca andou de ônibus? <b>Veja como é</b></span>${ic('chev')}</button>`;
+}
+// para quem nunca andou de ônibus. Preço, tempo e trocas: Carta de Serviço da Metrobus de maio de 2026, conferida em dezembro de 2026
+const novatoM = () => modal('Como andar de ônibus', `<ol class="tl nov">${[
+  ['Tenha um Cartão Fácil com crédito', 'A passagem custa R$ 4,30 (preço de maio de 2026). O cartão é feito nos terminais. A recarga é no app SiMRmtc, no site do Sitpass ou no WhatsApp (62) 3110-8938.'],
+  ['Espere no ponto que o app mostra', 'Se a rua tiver ponto dos dois lados, veja no mapa de que lado é o seu.'],
+  ['Olhe o número na frente do ônibus', 'É o seu? Na rua, levante o braço para o motorista parar. No terminal, espere na plataforma.'],
+  ['Encoste o cartão no validador', 'É o aparelho que lê o cartão. Ele fica dentro do ônibus ou na entrada do terminal e da estação.'],
+  ['Vai trocar de ônibus? Use o mesmo cartão', 'Por 2 horas e meia, contadas da primeira vez que você encostou o cartão, dá para fazer até 4 trocas sem pagar de novo.'],
+  ['Para descer, aperte o botão', 'O app avisa quando o seu ponto está chegando. Aí aperte o botão, e o motorista para no próximo ponto.']
+].map(([b, s]) => `<li><span class="nm">${b}</span><span class="s">${s}</span></li>`).join('')}</ol><p class="pd sm mut">Dúvida sobre cartão ou linha: RMTC, <a href="tel:08006482222" style="white-space:nowrap">0800 648 2222</a>, ligação grátis.</p>`);
+// tocou em um passo: o mapa mostra aquele pedaço
+function verPasso(j) {
+  const p = PS && PS.L[j], g = p && PS.x.I[p.i]; if (!g) return;
+  // o passo tocado fica no alto do painel, e os outros logo abaixo. De novo depois que o painel terminou de descer: antes, a lista não rola até lá
+  const sobe = () => { const B = $('#body'), li = document.querySelectorAll('.tl.como li')[j]; if (li) B.scrollTop += li.getBoundingClientRect().top - B.getBoundingClientRect().top - 6; };
+  if (snap === 'full') { setSnap('half'); setTimeout(sobe, 320); } sobe();
+  const ll = i => [C.N.S.lat[i], C.N.S.lon[i]];
+  if (g.k === 'w' && p.k !== 'fim') fit(g.r.pts, 18); else if (g.k === 'w') center([g.to.lat, g.to.lon], 17); else center(ll(g.p.st[p.k === 'd' || (p.k === 'fim' && g.b != null) ? g.b : g.a]), 17);
 }
 const gDir = (o, d, m) => `https://www.google.com/maps/dir/?api=1&amp;origin=${fix6(o.lat)}%2C${fix6(o.lon)}&amp;destination=${fix6(d.lat)}%2C${fix6(d.lon)}&amp;travelmode=${m || 'transit'}`;
 let CP = null; // plano da opção aberta
@@ -2880,18 +3366,8 @@ function drawTrip(I, from, ate) {
 // linhas do Eixo Anhanguera que têm viagens mais curtas (lista da Metrobus)
 const SHORT = { 112: 'T. Padre Pelágio', 113: 'T. Padre Pelágio ou T. Praça A', 116: 'T. da Bíblia', 117: 'T. da Bíblia ou T. Praça A', 118: 'T. Praça A' };
 function optPaint() {
-  const e = $('#od'), P = CP, x = P && P.r.opts[S.o]; if (!e || !x) return;
-  const T = timeOf(x, P), t0 = base0(P), D = P.kind === 'dest' ? S.dest : null; let t = t0, nb = 0;
-  e.innerHTML = `${closedNote(P.r)}<div class="bar"><span class="m"><b>${mn(T.t)}</b><span>${P.kind === 'line' ? 'Embarca' : 'Chega'} às ${clk(t0 + T.t * 6e4)}${P.r.at ? `, saindo às ${clk(t0)}` : T.live ? ', com previsão ao vivo' : ', estimado pela tabela'}</span></span></div><div class="bs"><button class="btn p" type="button" data-act="start">${ic('play')}Começar</button>${D ? `<a class="btn" target="_blank" rel="noopener" href="${gDir(S.me, D)}">${ic('out')}Google Maps</a>` : ''}</div>${T.none ? `<p class="pd sm bad">A RMTC não mostra ônibus do ${esc(orList(names(busLegs(x)[0])))} chegando agora neste ponto. Confira antes de sair.</p>` : ''}<ol class="tl">` +
-    x.I.map((g, i) => {
-      const q = T.T[i];
-      if (g.k === 'w') { t += q.v * 6e4; const swap = nb && x.I.slice(i + 1).some(z => z.k === 'b'); return `<li class="wk"><span class="nm">${swap ? 'Troca: ande' : 'Ande'} ${fm(g.r.len)}, ${mn(q.v)}</span><span class="s">Até ${esc(g.to.id ? g.to.name + ', ponto ' + g.to.id : g.to.name || 'o destino')}</span></li>`; }
-      nb++; t += q.w * 6e4; const s0 = C.N.S.id[g.p.st[g.a]], tw = (g.tw || []).map(z => z.p.L), warn = SHORT[g.p.L.n] && g.b != null && /Eixo/.test(g.p.L.name) ? `<span class="s warn">Olhe o letreiro: algumas viagens do ${esc(g.p.L.n)} terminam no ${SHORT[g.p.L.n]}.</span>` : '';
-      const on = `<li style="--c:${col(g.p.L)}"><span class="nm">${plate(g.p.L, { s: 1 })} para ${esc(g.p.dest)}</span>${tw.length ? `<span class="s">Também serve: ${esc(orList(tw.map(l => l.n)))}</span>` : ''}<span class="s">No ponto ${s0}, ${esc(C.stopName(g.p.st[g.a]))}</span><span class="s">${q.none && nb === 1 ? 'Sem previsão da RMTC agora' : q.wl ? `${q.by !== g.p ? 'O ' + esc(q.by.L.n) + ' passa' : 'Passa'} em ${Math.max(1, Math.round(q.at))} min, ao vivo` : q.unk ? 'Sem tabela publicada' : `Espera média de ${mn(q.w)}`}</span>${warn}</li>`;
-      if (g.b == null) return on;
-      t += q.v * 6e4;
-      return on + `<li style="--c:${col(g.p.L)}"><span class="nm">Desça ${esc(G.inAt(C.stopName(g.p.st[g.b])))}</span><span class="s">Ponto ${C.N.S.id[g.p.st[g.b]]}, por volta das ${clk(t)}</span><span class="s">${pts(C.nparadas(g.p, g.a, g.b))}, ${mn(q.v)}. O ponto antes é ${esc(C.stopName(g.p.st[C.antesDe(g.p, g.b)]))}</span></li>`;
-    }).join('') + (D ? `<li class="my"><span class="nm">${esc(D.name)}</span><span class="s">Chegada às ${clk(t)}</span></li>` : `<li class="my"><span class="nm">Você já está no ${esc(P.p.L.n)}</span><span class="s">Ao embarcar, escolha onde vai descer</span></li>`) + '</ol>';
+  const e = $('#od'), x = CP && CP.r.opts[S.o]; if (!e || !x) return;
+  const t = closedNote(CP.r) + caminhoHTML({ x, i: S.o, T: timeOf(x, CP) }, CP); if (e.t !== t) e.innerHTML = e.t = t;
 }
 
 // ---------- ônibus que não está rodando ----------
@@ -2931,19 +3407,22 @@ function startNav(I, name, dest, v) { // v: viagem guardada, quando o app fechou
   NAV = Object.assign(E.cria(I), { name: name || '', dest: dest || null, sim: false, eta: null, prev: {}, bus: null, tg: null, mi: null, skip: null, sai: null, vez: {}, H: [], hv: 0, un: null, nt: null });
   follow = true; tickAt = Date.now(); keepAwake(true); gpsOn();
   chrome({ nav: 1 }); setSnap('nav');
-  if (v) { NAV.H = Array.isArray(v.H) ? v.H : []; E.vai(NAV, I[v.i] ? v.i : 0, v.phase, { s: v.phase === 'ride' ? v.s : null, hand: true, t: v.at }); Object.assign(NAV, { fired: v.fired || {}, eta0: v.eta0 || null, sai: v.sai || null, tA: v.tA || 0, end: v.fired && v.fired.a0 ? Date.now() : 0 }); if (v.b0) NAV.b0 = v.b0; depois(); }
-  else { anota('i', Date.now()); enter(0); }
+  if (v) { NAV.H = Array.isArray(v.H) ? v.H : []; E.vai(NAV, I[v.i] ? v.i : 0, v.phase, { s: v.phase === 'ride' ? v.s : null, hand: true, t: v.at }); Object.assign(NAV, { fired: v.fired || {}, eta0: v.eta0 || null, sai: v.sai || null, fp: v.fp || 0, fl: v.fl || null, ff: v.ff || 0, tA: v.tA || 0, end: v.fired && v.fired.a0 ? Date.now() : 0 }); if (v.b0) NAV.b0 = v.b0; depois(); }
+  else {
+    const g = I.find(q => q.k === 'b'), id = g && E.term(g.p.st[g.a]) ? C.N.S.id[g.p.st[g.a]] : '', e = store.get('plat', null); if (id && !(e && e.id === id && Date.now() - e.at < 72e5)) foiDe(id); // a plataforma de onde ela sai
+    anota('i', Date.now()); enter(0);
+  }
   if (IN_CLAUDE) simOn();
   if (SITE && S.aviso === 'voz') speak('Viagem iniciada.'); // o iPhone só libera a voz se a primeira fala vier de um toque
 }
-const packLeg = g => ({ k: 'b', n: g.p.L.n, d: g.p.d, a: g.a, b: g.b, tw: (g.tw || []).map(q => [q.p.L.n, q.p.d, q.a, q.b]) });
-function saveNav() { if (!NAV) { store.set('nav', null); return; } NAV.sv = Date.now(); store.set('nav', { at: Date.now(), i: NAV.i, phase: NAV.phase, s: Math.round(NAV.s), name: NAV.name, dest: NAV.dest, b0: NAV.b0, fired: NAV.fired, H: NAV.H, sai: NAV.sai, tA: NAV.tA, eta0: NAV.eta0, I: NAV.I.map(g => g.k === 'w' ? { k: 'w', to: g.to, o: { lat: g.r.pts[0][0], lon: g.r.pts[0][1] } } : packLeg(g)) }); }
+const packLeg = g => ({ k: 'b', n: g.p.L.n, d: g.p.d, a: g.a, b: g.b, sem: g.sem ? 1 : 0, tw: (g.tw || []).map(q => [q.p.L.n, q.p.d, q.a, q.b]) });
+function saveNav() { if (!NAV) { store.set('nav', null); return; } NAV.sv = Date.now(); store.set('nav', { at: Date.now(), i: NAV.i, phase: NAV.phase, s: Math.round(NAV.s), name: NAV.name, dest: NAV.dest, b0: NAV.b0, fired: NAV.fired, H: NAV.H, sai: NAV.sai, tA: NAV.tA, eta0: NAV.eta0, fp: NAV.fp, fl: NAV.fl, ff: NAV.ff, I: NAV.I.map(g => g.k === 'w' ? { k: 'w', to: g.to, o: { lat: g.r.pts[0][0], lon: g.r.pts[0][1] } } : packLeg(g)) }); }
 function restoreNav() {
   const v = store.get('nav', null);
   if (!v || Date.now() - v.at > 3 * 36e5 || !Array.isArray(v.I)) return false;
   try {
     const leg = (n, d, a, b) => { const p = C.line(n).p[d]; C.geom(p); if (!p.st[a] || (b != null && !p.st[b])) throw 0; return { p, a, b }; };
-    const I = v.I.map(g => g.k === 'w' ? { k: 'w', to: g.to, r: walk(g.o, g.to) } : Object.assign({ k: 'b', tw: (g.tw || []).map(q => leg(...q)) }, leg(g.n, g.d, g.a, g.b)));
+    const I = v.I.map(g => g.k === 'w' ? { k: 'w', to: g.to, r: walk(g.o, g.to) } : Object.assign({ k: 'b', sem: g.sem, tw: (g.tw || []).map(q => leg(...q)) }, leg(g.n, g.d, g.a, g.b)));
     const g0 = I[v.i], b0 = g0 && g0.k === 'b' ? g0 : null;
     if (b0) { // a linha encerrou, ou já passou muito do tempo da viagem
       const rd = v.phase === 'ride' && b0.b != null, long = rd && v.b0 && Date.now() - v.b0.t > (C.ride(b0.p, b0.a, b0.b) * 2.2 + 45) * 6e4;
@@ -2956,7 +3435,7 @@ function restoreNav() {
 function enter(i, ph, o) { E.vai(NAV, i, ph, o); depois(); }
 function depois() { // refaz a tela, o mapa e a conta para a etapa nova
   if (NAV.phase === 'fim') { finish(); return; }
-  Object.assign(NAV, { said: -1, eta: null, prev: {}, top: true, din: null }); tripNote(null); resetBus();
+  acertaSem(); Object.assign(NAV, { said: -1, eta: null, prev: {}, top: true, din: null }); tripNote(null); resetBus();
   askLegs(); body().scrollTop = 0; tickEta(); navMap(); navPaint(); saveNav(); fabs(); trackBus();
 }
 // diário: i começou, p chegou no ponto, e entrou, s o ônibus saiu, d desceu, x perdeu o ônibus, o passou do ponto, m mudou o caminho
@@ -2964,14 +3443,16 @@ function anota(c, t, a, b, i, so) { const u = NAV.H[NAV.H.length - 1]; NAV.H.pus
 const ponto = (g, k) => C.stopName(g.p.st[k]);
 // descer aqui já é chegar: não falta nada, ou só uns passos dentro do terminal que é o próprio destino
 const acaba = () => { const g = NAV.I[NAV.i], nx = NAV.I[NAV.i + 1]; return !nx || (nx.k === 'w' && !NAV.I[NAV.i + 2] && E.term(g.p.st[g.b]) && D.aqui(ponto(g, g.b)) === goalName()); };
+// a que horas ela chegou: quem desceu no ponto final e não disse mais nada chegou quando desceu
+const chegouAs = () => { const h = NAV.fp && NAV.H.filter(x => x.c === 'd').pop(); return h ? h.t : Date.now(); };
 // troca de etapa que dá para desfazer. auto: o que o app percebeu sozinho; txt e bt: o recado e o botão que aparecem
 function muda(auto, txt, bt, f) {
-  const u = { auto, i: NAV.i, phase: NAV.phase, s: NAV.s, sg: NAV.sg, fired: Object.assign({}, NAV.fired), b0: NAV.b0, tA: NAV.tA, sai: NAV.sai, hand: NAV.hand, H: NAV.H.slice(), I: NAV.I.map(g => Object.assign({}, g)) };
-  f(); NAV.un = u; NAV.nt = { txt, bt, at: Date.now(), ms: auto ? 18e4 : 4e4 }; depois();
+  const u = { auto, i: NAV.i, phase: NAV.phase, s: NAV.s, sg: NAV.sg, fired: Object.assign({}, NAV.fired), b0: NAV.b0, tA: NAV.tA, sai: NAV.sai, hand: NAV.hand, fp: NAV.fp, dest: NAV.dest, name: NAV.name, H: NAV.H.slice(), I: NAV.I.map(g => Object.assign({}, g)) };
+  f(); NAV.un = u; NAV.nt = txt ? { txt, bt, at: Date.now(), ms: auto ? 18e4 : 4e4 } : null; depois();
 }
 function desfaz() {
   const u = NAV.un, now = Date.now(); if (!u) return; desconta(u);
-  const j = NAV.i; NAV.I = u.I; E.vai(NAV, u.i, u.phase, { s: u.s, hand: u.hand }); Object.assign(NAV, { s: u.s, sg: u.sg, fired: u.fired, b0: u.b0, tA: u.tA, end: now, sai: u.sai, volta: null, un: null, nt: null });
+  const j = NAV.i; NAV.I = u.I; E.vai(NAV, u.i, u.phase, { s: u.s, hand: u.hand }); Object.assign(NAV, { s: u.s, sg: u.sg, fired: u.fired, b0: u.b0, tA: u.tA, end: now, sai: u.sai, fp: u.fp ? now : 0, dest: u.dest, name: u.name, volta: null, un: null, nt: null });
   // o app não insiste no que a pessoa acabou de negar
   if (u.auto === 'entrou') NAV.hold[j] = now + 24e4; if (u.auto === 'desceu') NAV.hold['d' + u.i] = now + 24e4;
   NAV.H = u.H; NAV.hv++; depois();
@@ -2990,10 +3471,11 @@ function qual(g, e) {
 function acontece(e, now) {
   const g = NAV.I[NAV.i], n = g.k === 'b' ? g.p.L.n : '', nm = g.k === 'b' && g.b != null ? ponto(g, g.b) : '', nx = NAV.I[NAV.i + 1], T = nm && E.term(g.p.st[g.b]), voz = t => { if (S.aviso === 'voz') speak(t); };
   if (e.e === 'aviso') {
-    if (e.n === 1) warn('O próximo ponto é o seu', (T ? 'Você desce ' + G.inAt(D.aqui(nm)) : 'Dê o sinal. ' + nm), [300, 120, 300, 120, 300], 'O próximo ponto é o seu. Prepare-se para descer.');
+    if (g.sem) { if (e.n === 1) warn(`O próximo é o último ponto do ${n}`, D.aqui(nm), [300, 120, 300, 120, 300], `O próximo é o último ponto do ${n}.`); }
+    else if (e.n === 1) warn('O próximo ponto é o seu', (T ? 'Você desce ' + G.inAt(D.aqui(nm)) : 'Dê o sinal. ' + nm), [300, 120, 300, 120, 300], 'O próximo ponto é o seu. Prepare-se para descer.');
     else warn('Faltam 2 pontos', 'Você desce ' + G.inAt(D.aqui(nm)), [250, 120, 250], 'Faltam dois pontos para você descer.');
     saveNav();
-  } else if (e.e === 'aqui') { NAV.hv++; warn('Desça aqui', D.aqui(nm) + (nx && nx.k === 'b' ? `. Depois, pegue o ${orList(names(nx))}` : ''), [700, 200, 700, 200, 700], 'Este é o ponto onde você deve descer. ' + D.aqui(nm)); saveNav(); }
+  } else if (e.e === 'aqui') { NAV.hv++; const f = oFim(); warn(g.sem ? `Último ponto do ${n}` : f ? 'Desça aqui, é o ponto final' : 'Desça aqui', D.aqui(nm) + depoisDaqui(nx), [700, 200, 700, 200, 700], `Este é ${f ? 'o ponto final. Desça aqui' : 'o ponto onde você deve descer'}. ${D.aqui(nm)}`); saveNav(); }
   else if (e.e === 'passou') { anota('o', now, n, nm); warn('Você passou do ponto', 'Desça no próximo', [900, 200, 900], 'Você passou do seu ponto. Desça no próximo.'); saveNav(); }
   else if (e.e === 'fora') {
     const P = pos(); if (!P) return;
@@ -3006,17 +3488,18 @@ function acontece(e, now) {
     const h = NAV.I[e.i]; if (!legS(h).s.on) return; // a linha não está rodando: é outro carro pela mesma rua
     const r = qual(h, e), m = r.q.p.L.n, A = ponto(r.q, r.q.a), d = NAV.din && NAV.din.i === e.i ? NAV.din : null; if (d) conferiu(true, queda());
     muda('entrou', d ? `O ${m} saiu com você às ${clk(now)}.` : `Pelo GPS, você entrou no ${m} às ${clk(e.t)}.`, 'Não entrei', () => { naoPerdeu(e.i, e.t); if (r.q !== h) toLineLeg(h, m); NAV.sai = null; E.aplica(NAV, Object.assign({}, e, { s: r.s }), now); anota('e', d ? d.t : e.t, m, A, NAV.i, d ? 0 : abre(r.q)); if (d) anota('s', now, m); });
-    if (d) NAV.un.cf = 1; buzz([120]); if (!d) voz(`Você entrou no ${m}.`);
+    if (d) NAV.un.cf = 1; if (NAV.I[NAV.i].sem) warn(`Você está no ${m}`, 'Onde você vai descer? Toque para escolher e receber o aviso.', [120], `Você entrou no ${m}. Diga no aplicativo onde vai descer.`); else { buzz([120]); if (!d) voz(`Você entrou no ${m}.`); }
   } else if (e.e === 'saiu') { anota('s', e.t, n); saveNav(); } // tinha entrado com ele parado
   else if (e.e === 'engano') { desconta(NAV.un); NAV.H = NAV.H.filter(x => !(x.c === 'e' && x.i === NAV.i)); NAV.hv++; NAV.un = NAV.nt = null; E.aplica(NAV, e, now); toast('Você não saiu do ponto. Continuo esperando o ônibus com você.'); depois(); }
   else if (e.e === 'desceu') {
-    if (!NAV.fired.a0 && !e.antes) warn('Confira se é aqui que você desce', nm, [700, 200, 700], 'Confira se é aqui que você desce. ' + nm); // o GPS sumiu bem na chegada
+    if (!NAV.fired.a0 && !e.antes && !g.sem) warn('Confira se é aqui que você desce', nm, [700, 200, 700], 'Confira se é aqui que você desce. ' + nm); // o GPS sumiu bem na chegada
     const fora = e.over || e.antes;
+    if (aindaVai()) { noFim(e.t, fora ? pertoDe(g.sem ? '' : nm) : nm, fora); return; }
     if (acaba() && !fora) { anota('d', e.t, n, nm); buzz([200, 100, 200]); voz('Você chegou.'); finish('arrived'); return; }
     muda('desceu', `Pelo GPS, você desceu do ${n} às ${clk(e.t)}.`, 'Ainda estou no ônibus', () => { anota('d', e.t, n, fora ? pertoDe(nm) : nm); if (fora) falta1(); E.aplica(NAV, e, now); });
-    buzz([120]); if (nx && nx.k === 'b' && !fora) voz(`Agora espere o ${names(nx)[0]}.`);
+    buzz([120]); if (!fora) voz(nx.k === 'b' ? `Agora espere o ${names(nx)[0]}.` : NAV.I[NAV.i + 1] ? 'Agora vá a pé até o próximo ponto.' : `Agora vá a pé ${G.ateAt(goalName())}.`);
     if (fora) refaz();
-  } else if (e.e === 'seguiu') { const h = NAV.I[e.i]; NAV.H = NAV.H.filter(x => !(x.c === 'd' && x.i === e.i)); NAV.un = NAV.nt = null; E.aplica(NAV, e, now); if (NAV.H.some(x => x.c === 'o' && x.i === e.i)) { depois(); return; } anota('o', now, h.p.L.n, ponto(h, h.b)); depois(); warn('Você passou do ponto', 'Desça no próximo', [900, 200, 900], 'Você passou do seu ponto. Desça no próximo.'); }
+  } else if (e.e === 'seguiu') { const h = NAV.I[e.i]; NAV.H = NAV.H.filter(x => !(x.c === 'd' && x.i === e.i)); NAV.un = NAV.nt = null; NAV.fp = 0; E.aplica(NAV, e, now); if (e.antes) toast(`Você continua no ${h.p.L.n}. Sigo com você.`); if (e.antes || NAV.H.some(x => x.c === 'o' && x.i === e.i)) { depois(); return; } anota('o', now, h.p.L.n, ponto(h, h.b)); depois(); warn('Você passou do ponto', 'Desça no próximo', [900, 200, 900], 'Você passou do seu ponto. Desça no próximo.'); }
 }
 const pertoDe = nm => { const P = pos(), s = P && C.near(P.lat, P.lon, 1, 400)[0]; return s ? C.stopName(s.i) : nm; };
 // a viagem acabava no ponto de descer, e ela desceu em outro: falta ir a pé até ele
@@ -3048,13 +3531,79 @@ function chegueiDescer() { // no ônibus, disse que chegou onde vai descer
 function desci(certo) {
   const g = NAV.I[NAV.i], B = C.stop(g.p.st[g.b]), d = certo === true || NAV.fired.a0 ? 0 : longe(B, 350);
   const f = () => {
-    const lg = longe(B, 350);
+    const lg = longe(B, 350); if (aindaVai()) { noFim(NAV.tA || Date.now(), lg ? pertoDe(g.sem ? '' : B.name) : B.name, lg); return; }
     if (acaba() && !lg) { anota('d', NAV.tA || Date.now(), g.p.L.n, B.name); finish('arrived'); return; }
     muda('', `Você desceu do ${g.p.L.n}.`, 'Desfazer', () => { anota('d', NAV.tA || Date.now(), g.p.L.n, lg ? pertoDe(B.name) : B.name); if (lg) falta1(); E.vai(NAV, NAV.i + 1, 'wait', { hand: true }); });
     if (lg) refaz(); // desceu antes do ponto
   };
-  if (d) confirma('Você ainda não chegou', `O GPS mostra você a ${fm(d)} ${G.ofAt(D.aqui(B.name))}.`, 'Já desci do ônibus', f); else f();
+  if (d && !g.sem) confirma('Você ainda não chegou', `O GPS mostra você a ${fm(d)} ${G.ofAt(D.aqui(B.name))}.`, 'Já desci do ônibus', f); else f();
 }
+// ---------- depois do ponto de descer ----------
+// Quem começa pela tela da linha pode ter dito só o ponto, ou nem isso. dest.ponto: o destino é só o ponto. sem: ela não disse onde desce; no
+// ônibus a conta usa o fim da linha (etapa.js), e as telas não dão hora nem aviso de descer. Com um lugar, o app e o link seguem com ela a pé
+// até lá. Sem um lugar o app pergunta quando ela desce, e só segue mostrando a posição dela no link se ela responder
+const semB = g => g.b == null || !!g.sem, temLugar = () => !!NAV.dest && !NAV.dest.ponto, ultBus = () => NAV.I.map(g => g.k).lastIndexOf('b'), lugDest = o => ({ lat: o.lat, lon: o.lon, name: o.name });
+function acertaSem() { NAV.I.forEach((g, j) => { if (g.k !== 'b' || j < NAV.i) return; const nele = j === NAV.i && NAV.phase === 'ride'; if (nele && g.b == null) Object.assign(g, { b: g.p.st.length - 1, sem: 1 }); else if (!nele && g.sem) Object.assign(g, { b: null, sem: 0 }); }); }
+// é o último ônibus da viagem, e o que vem depois do ponto de descer
+const oFim = () => !NAV.I.slice(NAV.i + 1).some(g => g.k === 'b');
+const depoisDaqui = nx => !nx || acaba() ? '' : nx.k === 'b' ? `. Depois, pegue o ${orList(names(nx))}` : NAV.I[NAV.i + 2] ? `. Depois, ande ${fm(nx.r.len)} até o ponto do ${orList(names(NAV.I[NAV.i + 2]))}` : `. Depois, ${fm(nx.r.len)} a pé ${G.ateAt(goalName())}`;
+// ao descer, ainda falta saber para onde ela vai? Só pergunta se isso serve para alguém: quem está com o link, ou ela, com um lugar guardado por perto
+function aindaVai() { const g = NAV.I[NAV.i]; if (g.k !== 'b' || temLugar() || !acaba()) return false; const B = C.stop(g.p.st[g.b]); return !!g.sem || !!S.share || S.lug.some(o => G.dist(B.lat, B.lon, o.lat, o.lon) < 2500); }
+// em qual ponto da linha descer para ir a um lugar, e quanto se anda dali. dentro: ela já está no ônibus
+const descePara = (p, de, dentro) => o => { const b = C.desceEm(p, de, o, dentro, walk); return b && { k: b.k, txt: `Desça ${G.inAt(D.aqui(C.stopName(p.st[b.k])))}${b.m < 60 ? ', em frente' : ` e ande uns ${fm(b.m)}`}` }; };
+const daqui = l => o => { const m = G.dist(l[0], l[1], o.lat, o.lon) * C.DET, d = m > 1800 ? m : walk({ lat: l[0], lon: l[1] }, o).len; return { d, txt: d > 1800 ? `A ${fm(d)}. O app procura um ônibus daqui` : `Uns ${fm(d)} a pé, ${mn(d / C.WALK)}` }; };
+// para onde ela vai: antes de descer, um lugar ou só o ponto; depois, só o lugar. f: o que fazer com a resposta dada; alem: um botão a mais
+function rumo(f, alem) {
+  const j = ultBus(), g = NAV.I[j], nele = j === NAV.i && NAV.phase === 'ride', P = pos();
+  if (NAV.fp || j < NAV.i) { const B = C.stop(g.p.st[g.b]); chooseStop(null, 0, 'Para onde você vai?', (k, o) => { vaiA(o); if (f) f(); }, daqui(NAV.fp ? NAV.fl : P ? [P.lat, P.lon] : [B.lat, B.lon]), alem); return; }
+  const k0 = nele ? g.p.s.findIndex(s => s > NAV.s + 60) : g.a + 1, de = k0 < 0 ? g.p.st.length - 1 : k0;
+  chooseStop(g.p, de, 'Para onde você vai?', (k, o) => { desceNo(k, o); if (f) f(); }, descePara(g.p, de, nele), alem);
+}
+// ainda não desceu, e disse onde: no ponto k e, se for o caso, a pé até o lugar o
+function desceNo(k, o) {
+  const j = ultBus(), g = NAV.I[j], B = C.stop(g.p.st[k]);
+  if (o) NAV.dest = lugDest(o); else if (!temLugar()) NAV.dest = Object.assign(lugDest(B), { ponto: 1 }); NAV.name = NAV.dest.name;
+  const w = temLugar() && G.dist(B.lat, B.lon, NAV.dest.lat, NAV.dest.lon) > 15 ? { k: 'w', to: lugDest(NAV.dest), r: walk(B, NAV.dest) } : null;
+  const poe = I => { const q = I[j]; if (!q || q.k !== 'b' || q.p !== g.p) return; Object.assign(q, { b: k, sem: 0 }); I.length = j + 1; if (w) I.push(Object.assign({}, w)); };
+  poe(NAV.I); if (NAV.un) { poe(NAV.un.I); Object.assign(NAV.un, { dest: NAV.dest, name: NAV.name }); } // desfazer a etapa não desfaz a escolha
+  if (j === NAV.i && NAV.phase === 'ride') Object.assign(NAV.fired, { a0: 0, a1: 0, a2: 0, over: 0 }); // os avisos valem para o ponto novo
+  NAV.hv++; Object.assign(NAV, { eta: null, eta0: null, prev: {}, top: true }); askK(g.p, k); tickEta(); navMap(); navPaint(); saveNav();
+}
+// Desceu no último ponto que disse, e o app não sabe se ela ainda vai a algum lugar: pergunta. Até ela responder, o link diz que ela desceu e
+// mostra o lugar em que desceu, sem seguir a posição dela; sem resposta, a viagem acaba. fora: não era o ponto que ela tinha dito
+function noFim(t, nm, fora) {
+  const g = NAV.I[NAV.i], P = pos(), B = C.stop(g.p.st[g.b]), tt = fora || g.sem ? `Você desceu do ${g.p.L.n}` : 'Você chegou ao ponto final'; if (dlg.open) dlg.close();
+  muda('desceu', '', '', () => { anota('d', t, g.p.L.n, nm); Object.assign(NAV.fired, { a0: 1, a1: 1, a2: 1 }); NAV.end = Date.now(); Object.assign(NAV, { fp: Date.now(), ff: fora || g.sem ? 1 : 0, fl: P ? [P.lat, P.lon] : [B.lat, B.lon], volta: { i: NAV.i, t: Date.now(), s: fora || g.sem ? NAV.s : null } }); });
+  warn(tt, 'Vai a pé para algum lugar? Toque para escolher.', [200, 100, 200], tt + '.');
+}
+function esperaRumo(now) {
+  const q = E.segue(NAV, now); if (q) { acontece(q, now); return; } // não tinha descido: o ônibus seguiu com ela
+  const P = pos(), o = P && P.acc < 60 && S.lug.find(q => G.dist(P.lat, P.lon, q.lat, q.lon) < 45); if (o) { NAV.name = o.name; NAV.fp = 0; } // chegou agora a um dos lugares dela
+  if (o || now - NAV.fp > (S.share ? 6e5 : 18e4)) { buzz([200, 100, 200]); finish('arrived'); return; }
+  if (!document.hidden) navDraw(); navPaint();
+}
+function fimHTML() {
+  const f = daqui(NAV.fl), R = S.lug.map((o, i) => ({ o, i, x: f(o) })).filter(y => y.x.d < 8000).sort((a, b) => a.x.d - b.x.d).slice(0, 4), r = (act, i, c, a, b) => `<button class="row" type="button" data-act="${act}" data-i="${i}"><span class="q">${ic(c)}</span><span class="t"><span class="nm">${esc(a)}</span><span class="s">${esc(b)}</span></span>${ic('chev')}</button>`;
+  return R.map(({ o, i, x }) => r('vaiA', i, lugIc(o.name), o.name, x.txt)).join('') + r('rumo', '', 'pin', R.length ? 'Outro lugar' : 'Escolher o lugar', 'Digite a rua, o setor ou o nome') + `<div class="bs" style="padding-top:14px">${btn('fim', 'Não, já cheguei', 1)}${btn('undo', 'Ainda estou no ônibus')}</div><p class="pd sm mut" style="padding-top:0">${S.share ? 'Quem tem o link vê onde você desceu. Sem resposta, a viagem acaba sozinha em 10 minutos.' : 'Sem resposta, a viagem acaba sozinha em 3 minutos.'}</p>`;
+}
+// segue até o lugar, de onde ela está: a pé ou, se for longe, com outro ônibus
+function vaiA(o) {
+  if (dlg.open) dlg.close(); const P = pos(), g = NAV.I[NAV.i], l = P ? [P.lat, P.lon] : NAV.fp ? NAV.fl : G.pointAt(g.k === 'w' ? g.r.m : C.geom(g.p), NAV.s), de = { lat: l[0], lon: l[1] }, to = lugDest(o), r = walk(de, to), { dest, name, eta0 } = NAV;
+  if (r.len > 1800) {
+    Object.assign(NAV, { dest: to, name: to.name, eta0: null }); if (replan(de, `Refiz o caminho ${G.ateAt(to.name)}.`)) return; Object.assign(NAV, { dest, name, eta0 });
+    if (r.len > 4000) { toast(`Não achei ônibus daqui ${G.toAt(to.name)} agora.`); return; } // sem ônibus, a pé só o que dá para andar
+  }
+  const j = g.k === 'w' ? NAV.i : NAV.i + 1;
+  muda('', `Agora, a pé ${G.ateAt(to.name)}.`, 'Trocar', () => { NAV.I = NAV.I.slice(0, j).concat({ k: 'w', to, r }); Object.assign(NAV, { dest: to, name: to.name, fp: 0, eta0: null }); NAV.hv++; E.vai(NAV, j, 'walk', { hand: true }); });
+}
+// o que falta ela dizer, em uma linha da tela da viagem
+function rumoHTML() {
+  const j = ultBus(); if (j < 0 || temLugar()) return ''; const sem = j >= NAV.i && semB(NAV.I[j]);
+  return `<button class="row rumo" type="button" data-act="rumo"><span class="q">${ic('pin')}</span><span class="t"><span class="nm">${sem ? 'Onde você vai descer?' : 'Vai a pé para algum lugar depois?'}</span><span class="s">${sem ? 'Diga o lugar ou o ponto, e o app avisa a hora de descer' : `O app${S.share ? ' e o link seguem' : ' segue'} com você até lá`}</span></span>${ic('chev')}</button>`;
+}
+// está dando passos agora? Sem o sensor, vale a velocidade
+function andando() { const now = Date.now(), p = E.passos(NAV, now, 5000), v = p == null && E.vel(NAV, now, 9000); return NAV.sim || (p == null ? !!v && v.v > .5 : p > .3); }
+
 // o ônibus de que se trata agora: o que pode ter acabado de sair ou, sem ele, o próximo
 const alvo = () => [NAV.mi, NAV.tg].find(o => o && o.i === NAV.i) || null;
 // a hora dele como está no alto da tela: a RMTC manda minutos inteiros, que vão e voltam
@@ -3069,7 +3618,7 @@ function etapasModal() {
   const R = []; NAV.I.forEach((g, i) => {
     const nx = NAV.I[i + 1];
     if (g.k === 'w') R.push([i, 'walk', 'walk', nx ? 'A pé até o ponto do ' + orList(names(nx)) : 'A pé até o destino', g.to.name || '']);
-    else { R.push([i, 'wait', 'clock', 'No ponto, esperando o ' + orList(names(g)), D.onde(ponto(g, g.a))]); if (g.b != null) R.push([i, 'ride', 'bus', 'Dentro do ' + g.p.L.n, 'Até ' + D.aqui(ponto(g, g.b))]); }
+    else { R.push([i, 'wait', 'clock', 'No ponto, esperando o ' + orList(names(g)), D.onde(ponto(g, g.a))]); R.push([i, 'ride', 'bus', 'Dentro do ' + g.p.L.n, semB(g) ? 'Letreiro ' + g.p.dest : 'A' + G.ateAt(D.aqui(ponto(g, g.b))).slice(1)]); }
   });
   modal('Em que parte você está?', R.map(([i, ph, c, a, b]) => { const eu = i === NAV.i && ph === NAV.phase; return `<button class="row" type="button" data-act="jump" data-i="${i}" data-ph="${ph}"${eu ? ' aria-current="step"' : ''}>${ic(c)}<span class="t"><span class="nm">${esc(a)}</span><span class="s">${esc(b)}</span></span>${eu ? `<span class="e" style="color:var(--ok);font-weight:700">Agora</span>` : ''}</button>`; }).join('') + `<div class="bs" style="padding-top:12px">${NAV.dest ? `<button class="btn" type="button" data-act="other">${ic('bus')}Refazer o caminho daqui</button>` : ''}</div>`);
 }
@@ -3079,17 +3628,17 @@ function pula(i, ph) {
   muda('', 'Etapa trocada.', 'Desfazer', () => {
     // o diário fica só com o que vem antes da etapa escolhida
     NAV.H = NAV.H.filter(h => h.i < 0 || !O[h.c] || h.i * 4 + O[h.c] <= alvo);
-    for (let j = 0; j < i; j++) { const b = NAV.I[j]; if (b.k === 'b' && NAV.H.some(h => h.c === 'e' && h.i === j) && !NAV.H.some(h => h.c === 'd' && h.i === j)) anota('d', now, b.p.L.n, ponto(b, b.b), j); }
+    for (let j = 0; j < i; j++) { const b = NAV.I[j]; if (b.k === 'b' && NAV.H.some(h => h.c === 'e' && h.i === j) && !NAV.H.some(h => h.c === 'd' && h.i === j)) anota('d', now, b.p.L.n, semB(b) ? '' : ponto(b, b.b), j); }
     if (ph === 'ride' && !NAV.H.some(h => h.c === 'e' && h.i === i)) anota('e', now, g.p.L.n, ponto(g, g.a), i);
-    NAV.sai = null; E.vai(NAV, i, ph, { hand: true });
+    NAV.sai = null; NAV.fp = 0; E.vai(NAV, i, ph, { hand: true });
   });
 }
 
 // ---------- a conta da chegada ----------
 // previsões do ônibus de agora ou do próximo, do ponto de descer e das outras linhas que servem
 function askLegs() {
-  let n = 0;
-  for (let i = NAV.i; i < NAV.I.length && n < 2; i++) { const g = NAV.I[i]; if (g.k !== 'b') continue; n++; if (!(i === NAV.i && NAV.phase === 'ride' && !NAV.pk)) { askK(g.p, g.a); (g.tw || []).forEach(q => askK(q.p, q.a)); } if (g.b != null) askK(g.p, g.b); }
+  let n = 0; if (NAV.fp) return;
+  for (let i = NAV.i; i < NAV.I.length && n < 2; i++) { const g = NAV.I[i]; if (g.k !== 'b') continue; n++; if (!(i === NAV.i && NAV.phase === 'ride' && !NAV.pk)) { askK(g.p, g.a); (g.tw || []).forEach(q => askK(q.p, q.a)); } if (g.b != null && !g.sem) askK(g.p, g.b); }
 }
 // ritmo desta viagem: quanto o trânsito de agora está mais lento (ou mais rápido) que a média
 function pace(g) {
@@ -3107,7 +3656,7 @@ function conta() {
   for (let i = NAV.i; i < NAV.I.length && ok; i++) {
     const g = NAV.I[i], c = i === NAV.i, t0 = t;
     if (g.k === 'w') { t += Math.max(0, g.r.len - (c ? NAV.s : 0)) / C.WALK; P[i] = [t0, t]; continue; }
-    if (c && NAV.phase === 'ride') { if (g.b == null) { ok = false; break; } t += rideLeft(g); P[i] = [null, t]; continue; }
+    if (c && NAV.phase === 'ride') { if (NAV.fp || semB(g)) { ok = false; break; } t += rideLeft(g); P[i] = [null, t]; continue; }
     if (c && NAV.far) t = NAV.far * C.DET / C.WALK; // tem de voltar para o ponto
     if (i && !c && NAV.I[i - 1].k === 'b') t += .5; // descer de um e chegar ao outro
     const t1 = Math.max(t, NAV.skip && NAV.skip.i === i ? (NAV.skip.at - now) / 6e4 : 0), w = waitT(g.p, g.a, t1, g.b, g.tw);
@@ -3148,7 +3697,9 @@ function tickEta() {
   NAV.bus = b;
   if (e == null || NAV.eta == null || Math.abs(e - NAV.eta) >= 6e4) NAV.eta = e;
   const P = {}; for (const i in c.P) P[i] = c.P[i].map((v, k) => { if (v == null) return null; const a = now + v * 6e4, o = (NAV.prev[i] || [])[k]; return o != null && Math.abs(a - o) < 6e4 ? o : a; });
-  if (P[z] && NAV.eta) P[z][1] = NAV.eta; NAV.prev = P; if (!NAV.eta0) NAV.eta0 = NAV.eta;
+  if (P[z] && NAV.eta) P[z][1] = NAV.eta; NAV.prev = P;
+  // a hora do começo, com que o link compara: vale depois que a RMTC respondeu, ou em 1 minuto sem resposta. A tirada da tabela segundos antes faria a viagem parecer atrasada
+  if (NAV.eta0) NAV.e0t = 0; else if (NAV.eta) { NAV.e0t = NAV.e0t || now; if (!b || b.live || b.none || now - NAV.e0t > 6e4) NAV.eta0 = NAV.eta; }
 }
 // conta que o ônibus esperado foi embora, já com a nova hora de chegada
 function dizFicou() {
@@ -3282,7 +3833,7 @@ function medeFim() { MED = null; if (NAV) return; keepAwake(false); try { NATIVE
 // ---------- mapa do guia ----------
 function navMap() {
   clearMap();
-  const g = NAV.I[NAV.i]; navL = null;
+  const g = NAV.I[NAV.i]; navL = null; if (NAV.fp) { navDraw(); return; } // já desceu: só ela no mapa, até dizer para onde vai
   // o que vem depois fica apagado: a cor forte é só da etapa de agora
   drawTrip(NAV.I, NAV.i + 1, g.k === 'b' && g.b != null ? C.stop(g.p.st[g.b]) : g.k === 'w' ? g.to : true);
   if (g.k === 'w') { const nx = NAV.I[NAV.i + 1]; navL = addAll(LY.route, walkLine(g.r.pts, true)); LY.marks.addLayer(pin([g.to.lat, g.to.lon], nx ? 'Pegue o ' + orList(names(nx).slice(0, 2)) : (g.to.name || 'Chegada').slice(0, 26), nx || g.to.id ? 0 : 2)); }
@@ -3290,7 +3841,7 @@ function navMap() {
     const m = C.geom(g.p), end = g.b == null ? m.len : g.p.s[g.b];
     navL = addAll(LY.route, road(G.slice(m, NAV.s, end), colM(g.p.L), 8));
     const A = C.stop(g.p.st[g.a]); if (NAV.phase === 'wait') LY.marks.addLayer(pin([A.lat, A.lon], NAV.din ? '' : 'Espere aqui'));
-    if (g.b != null) { const B = C.stop(g.p.st[g.b]); LY.marks.addLayer(pin([B.lat, B.lon], 'Desça aqui', 1)); }
+    if (!semB(g)) { const B = C.stop(g.p.st[g.b]); LY.marks.addLayer(pin([B.lat, B.lon], 'Desça aqui', 1)); }
     dots = { p: g.p, from: g.a, to: g.b == null ? undefined : g.b, sMin: NAV.s }; drawDots();
     if (NAV.phase === 'ride') drawMe(null);
   }
@@ -3302,12 +3853,13 @@ function navDraw() {
   const P = pos();
   if (navL && NAV.phase !== 'wait') { const pts = G.slice(m, Math.min(NAV.s, end), end); navL.forEach(l => l.setLatLngs(pts)); }
   let ll, hd = null;
-  if (NAV.phase === 'ride') { ll = NAV.lost && P ? [P.lat, P.lon] : G.pointAt(m, NAV.s); hd = G.headingAt(m, NAV.s); busMark('me', ll, hd, g.p.L); if (meM) { meM.remove(); meM = null; } if (dots) { const n = g.p.s.findIndex(s => s >= NAV.s - 5); if (dots.nx !== n) { dots.nx = n; dots.sMin = NAV.s - 5; drawDots(); } } }
-  else if (NAV.phase === 'walk') { ll = P && NAV.d > 35 ? [P.lat, P.lon] : G.pointAt(m, NAV.s); hd = G.headingAt(m, NAV.s + 1); drawMe(ll, hd); }
+  if (NAV.fp) { ll = P ? [P.lat, P.lon] : NAV.fl; const v = E.vel(NAV, Date.now(), 9000); drawMe(ll, v && v.v > .5 ? v.hd : null, andando()); }
+  else if (NAV.phase === 'ride') { ll = NAV.lost && P ? [P.lat, P.lon] : G.pointAt(m, NAV.s); hd = G.headingAt(m, NAV.s); busMark('me', ll, hd, g.p.L); if (meM) { meM.remove(); meM = null; } if (dots) { const n = g.p.s.findIndex(s => s >= NAV.s - 5); if (dots.nx !== n) { dots.nx = n; dots.sMin = NAV.s - 5; drawDots(); } } }
+  else if (NAV.phase === 'walk') { ll = P && NAV.d > 35 ? [P.lat, P.lon] : G.pointAt(m, NAV.s); hd = G.headingAt(m, NAV.s + 1); drawMe(ll, hd, andando()); }
   else { const A = C.stop(g.p.st[g.a]); ll = noTerminal() || (P ? [P.lat, P.lon] : [A.lat, A.lon]); drawMe(ll); }
   if (!follow) return;
   // o Leaflet ignora um zoom pedido no meio de outro: só vale como feito quando mudou mesmo
-  const q = NAV.phase === 'wait' && plataforma(g, ll), k = q ? 'wait' + q.z : NAV.phase, novo = NAV.z !== k, z = !novo ? map.getZoom() : q ? q.z : NAV.phase === 'ride' ? 16 : 17.5;
+  const q = NAV.phase === 'wait' && plataforma(g, ll), k = q ? 'wait' + q.z : NAV.fp ? 'walk' : NAV.phase, novo = NAV.z !== k, z = !novo ? map.getZoom() : q ? q.z : k === 'ride' ? 16 : 17.5;
   if (novo || !q || map.latLngToContainerPoint(q.ll).distanceTo(meio()) > 40) center(q ? q.ll : ll, z, !novo);
   if (map.getZoom() === z) NAV.z = k;
 }
@@ -3322,7 +3874,7 @@ const naRua = n => G.inAt(n).replace(/^em /, 'na ');
 const TURN = { dir: 'Vire à direita', esq: 'Vire à esquerda', reto: 'Siga em frente', volta: 'Faça o retorno' };
 
 // ---------- tela do guia ----------
-const goalName = () => NAV.name || (NAV.dest && NAV.dest.name) || (() => { const g = NAV.I[NAV.I.length - 1]; return g.k === 'w' ? g.to.name || 'destino' : g.b == null ? '' : D.aqui(C.stopName(g.p.st[g.b])); })();
+const goalName = () => NAV.name || (NAV.dest && NAV.dest.name) || (() => { const g = NAV.I[NAV.I.length - 1]; return g.k === 'w' ? g.to.name || 'destino' : semB(g) ? '' : D.aqui(C.stopName(g.p.st[g.b])); })();
 const goalHTML = () => { const many = NAV.I.length > 1 && !(NAV.i === NAV.I.length - 1 && NAV.phase === 'walk'); return NAV.eta && many ? `<div class="goal">${ic('pin')}<span>Chega ${G.inAt(goalName()).split(' ')[0]} <b>${esc(goalName())}</b> <span class="jt">às <b>${clk(NAV.eta)}</b>,</span> <span class="jt">${falta((NAV.eta - Date.now()) / 6e4)}</span></span></div>` : ''; };
 const btn = (act, t, p, n) => `<button class="btn${p ? ' p' : ''}" type="button" data-act="${act}"${n ? ` data-n="${esc(n)}"` : ''}>${t}</button>`;
 // o botão da próxima etapa, sempre no mesmo lugar. Quem não quer depender do GPS faz a viagem inteira por ele
@@ -3330,9 +3882,9 @@ function acaoHTML() {
   const g = NAV.I[NAV.i], nx = NAV.I[NAV.i + 1], k = nx && nx.k === 'b' ? names(nx) : [], so = k.length === 1 ? 'no ' + k[0] : 'no ônibus', h = [];
   if (NAV.phase === 'walk') h.push(nx ? btn('arrived', 'Cheguei no ponto', 1) + btn('board', 'Já entrei ' + so) : btn('fim', 'Cheguei', 1));
   else if (NAV.phase === 'wait') { if (!(g.tw && g.tw.length)) h.push(btn('board', NAV.din ? `Sim, entrei no ${g.p.L.n}` : `Entrei no ${g.p.L.n}`, 1)); if (NAV.din) return `<div class="bs">${h.join('')}${btn('notin', 'Ainda não entrei')}</div>`; const o = alvo(); if (o && o.at - Date.now() < 6e5) h.push(btn('missed', `Perdi o das ${clk(horaDe(o))}`)); if (NAV.far > 300 && NAV.dest) h.push(btn('other', 'Refazer o caminho daqui')); }
-  else if (g.b == null) return '';
-  else if (NAV.fired.a0) h.push(acaba() ? btn('left', 'Cheguei', 1) : nx.k === 'b' ? btn('left', `Estou esperando o ${orList(k)}`, 1) + btn('board', 'Já entrei ' + so) : btn('left', `Desci do ${g.p.L.n}`, 1));
-  else { const B = C.stop(g.p.st[g.b]); h.push(btn('came', E.term(B.i) ? 'Cheguei no ' + esc(D.aqui(B.name)) : acaba() ? 'Cheguei' : `Desci do ${g.p.L.n}`, 1)); }
+  else if (g.sem) h.push(btn('left', `Desci do ${g.p.L.n}`, 1));
+  else if (NAV.fired.a0) h.push(aindaVai() ? btn('left', `Desci do ${g.p.L.n}`, 1) : acaba() ? btn('left', 'Cheguei', 1) : nx.k === 'b' ? btn('left', `Estou esperando o ${orList(k)}`, 1) + btn('board', 'Já entrei ' + so) : btn('left', `Desci do ${g.p.L.n}`, 1));
+  else { const B = C.stop(g.p.st[g.b]); h.push(btn('came', E.term(B.i) ? 'Cheguei no ' + esc(D.aqui(B.name)) : acaba() && !aindaVai() ? 'Cheguei' : `Desci do ${g.p.L.n}`, 1)); }
   return h.length ? `<div class="bs">${h.join('')}</div>` : '';
 }
 // recado de mudança de etapa, com a volta
@@ -3341,6 +3893,7 @@ const notaHTML = () => { const n = NAV.nt; return n && Date.now() - n.at < n.ms 
 function duvidaHTML() {
   const now = Date.now(), g = NAV.I[NAV.i], m = NAV.mi; if (NAV.sim) return '';
   if (NAV.phase === 'wait' && m && !pos() && now > m.at + 12e4) return `<div class="nt"><span>Sem GPS, não sei se você entrou no ${esc(m.n)} das ${clk(m.at)}.</span>${g.tw && g.tw.length ? '' : '<button type="button" data-act="board">Entrei</button>'}<button type="button" data-act="missed">Perdi</button></div>`;
+  if (g.sem && NAV.still && now - NAV.still > 24e4 && !NAV.pk) return `<div class="nt"><span>O ${esc(g.p.L.n)} está parado há ${mn((now - NAV.still) / 6e4)}. Você já desceu?</span><button type="button" data-act="left">Já desci</button></div>`;
   if (NAV.phase === 'ride' && NAV.pk && NAV.hand && NAV.sai && now > NAV.sai + 3e5) return `<div class="nt"><span>O ${esc(g.p.L.n)} das ${clk(NAV.sai)} já deve ter saído, e o GPS mostra você no ponto.</span><button type="button" data-act="unboard">Não estou nele</button></div>`;
   return '';
 }
@@ -3349,34 +3902,37 @@ function navPaint() {
   const now = Date.now(), g = NAV.I[NAV.i], q = $('#guide'), nx = NAV.I[NAV.i + 1], endB = (IN_CLAUDE || !RT.canPublish() ? '' : `<button class="btn ico${S.share ? ' on' : ''}" type="button" data-act="${S.share ? 'shSend' : 'shStart'}" aria-label="${S.share ? 'Mandar o link de novo' : 'Compartilhar a viagem'}">${ic('share')}</button>`) + '<button class="btn r" type="button" data-act="endAsk">Encerrar</button>'; let A = '', h = '', al = false;
   const bar = (b, s) => `<div class="bar"><span class="m"><b>${b}</b><span>${s}</span></span>${endB}</div>${notaHTML() || duvidaHTML()}`, etapas = NAV.I.length > 1 || NAV.phase !== 'walk' ? `<div class="hd">Etapas da viagem<button type="button" data-act="steps">Corrigir</button></div>${D.html(D.passos(Object.assign(snapShare(), partsShare())))}` : '';
   chrome({ nav: 1 });
-  if (NAV.phase === 'walk') {
+  if (NAV.fp) {
+    A = `${ic('pin')}<div><b>${NAV.ff ? `Você desceu do ${esc(g.p.L.n)}` : 'Você chegou ao ponto final'}</b><span>${esc(D.aqui((NAV.H[NAV.H.length - 1] || {}).b))}</span></div>`;
+    h = bar('Vai a pé para algum lugar?', `O app${S.share ? ' e o link seguem' : ' segue'} com você até lá`).replace('<b>', '<b style="font-size:21px">') + fimHTML() + etapas + shareHTML();
+  } else if (NAV.phase === 'walk') {
     const L1 = Math.max(0, g.r.len - NAV.s), x = stepsOf(g), nm = g.to.id ? 'o ponto ' + g.to.id : g.to.name || 'o destino', pf = nx && g.to.i != null && E.term(g.to.i) && NAV.i ? D.onde(g.to.name).split(', ')[1] : '';
     if (x.nx) A = `${ic(x.nx.turn)}<div><b>${TURN[x.nx.turn]}${x.nx.name ? ' ' + esc(naRua(x.nx.name)) : ''}</b><span>Em ${fm(x.nx.s - NAV.s)}${x.cur && x.cur.name ? ', seguindo pela ' + esc(x.cur.name) : ''}</span></div>`;
-    else A = `${ic('reto')}<div><b>${L1 < 25 ? 'Você está chegando' : 'Siga até ' + esc(nm)}</b><span>${fm(L1)}${x.cur && x.cur.name ? ', pela ' + esc(x.cur.name) : ''}</span></div>`;
+    else A = `${ic('reto')}<div><b>${L1 < 25 ? 'Você está chegando' : 'Siga ' + esc(G.ateAt(nm))}</b><span>${fm(L1)}${x.cur && x.cur.name ? ', pela ' + esc(x.cur.name) : ''}</span></div>`;
     if (pf && g.r.len < 260) A = `${ic('walk')}<div><b>Vá até a ${esc(pf)}</b><span>${fm(L1)} daqui. É de lá que sai o ${esc(orList(names(nx)))}</span></div>`; // troca dentro do terminal
-    h = bar(mn(L1 / C.WALK), `${fm(L1)} até ${esc(nm)}${g.r.straight ? ', em linha reta' : ''}, <span class="jt">${nx ? 'às ' + clk(now + L1 / C.WALK * 6e4) : 'chega às ' + clk(NAV.eta || now + L1 / C.WALK * 6e4)}</span>`) + goalHTML() + simHTML() + acaoHTML();
+    h = bar(mn(L1 / C.WALK), `${fm(L1)} ${esc(G.ateAt(nm))}${g.r.straight ? ', em linha reta' : ''}, <span class="jt">${nx ? 'às ' + clk(now + L1 / C.WALK * 6e4) : 'chega às ' + clk(NAV.eta || now + L1 / C.WALK * 6e4)}</span>`) + goalHTML() + simHTML() + acaoHTML() + rumoHTML();
     if (nx && nx.k === 'b') h += `<div class="hd">Depois, pegue o ${esc(orList(names(nx)))} para ${esc(nx.p.dest)}</div>${nextHTML(nx, L1 / C.WALK)}${offAhead()}`;
     h += etapas + shareHTML() + `<div class="bs"><a class="btn" target="_blank" rel="noopener" href="${gDir({ lat: G.pointAt(g.r.m, NAV.s)[0], lon: G.pointAt(g.r.m, NAV.s)[1] }, g.to, 'walking')}">${ic('out')}Conferir no Google Maps</a></div>`;
   } else if (NAV.phase === 'wait') {
     const Q = [{ p: g.p, a: g.a, b: g.b }].concat(g.tw || []), v0 = legS(g), T = E.term(g.p.st[g.a]), nm = D.onde(ponto(g, g.a)), far = NAV.far;
     A = !v0.s.on ? `${ic('alert')}<div><b>O ${esc(v0.p.L.n)} não está rodando</b><span>${esc(v0.p.L.flag ? FLAG[v0.p.L.flag] : firstTxt(v0.p.L))}</span></div>` : far ? `${ic('walk')}<div><b>Volte para o ponto</b><span>Você está a ${fm(far)} dele</span></div>` : NAV.din ? `${ic('bus')}<div><b>Parece que você entrou no ${esc(NAV.din.n)}</b><span>${NAV.bus && NAV.bus.at && NAV.bus.at - now > 3e4 ? 'Ele sai às ' + clk(NAV.bus.at) : 'Ele está para sair'}</span></div>` : NAV.mi && NAV.mi.q ? `${ic('bus')}<div><b>O ${esc(NAV.mi.n)} das ${clk(NAV.mi.at)} já saiu?</b><span>Se você está nele, toque em Entrei</span></div>` : talvez(now) ? `${ic('bus')}<div><b>O ${esc(NAV.bus.n)} ${NAV.bus.at - now < 3e4 ? 'está para sair' : 'sai às ' + clk(NAV.bus.at)}</b><span>Já entrou nele? Toque em Entrei</span></div>` : `${ic('bus')}<div><b>Espere o ${esc(orList(Q.map(z => z.p.L.n)))}</b><span>${Q.length > 1 ? 'O primeiro que passar serve' : 'Letreiro ' + esc(g.p.dest)}</span></div>`;
     h = bar(T ? esc(nm.split(', ')[1] || nm) : `Ponto ${C.N.S.id[g.p.st[g.a]]}`, T ? esc(nm.split(', ')[0]) : esc(nm)).replace('<b>', '<b style="font-size:21px">') + (v0.s.on ? platNote(g.p, g.a) : '') +
-      (!v0.s.on ? `<div style="padding-top:8px">${firstHTML(v0.p, g.p.st[g.a])}</div><div class="bs"><button class="btn p" type="button" data-act="other">${ic('bus')}Ver outros ônibus</button></div>` : Q.length > 1 ? Q.map(z => { const e = eta(z.p, z.a), m = e && e.mins && e.mins.find(y => goodFor(y, z.p, z.b)); return `<button class="row" type="button" data-act="board" data-n="${esc(z.p.L.n)}">${plate(z.p.L)}<span class="t"><span class="nm">Letreiro ${esc(z.p.dest)}</span><span class="s">${m ? (m.ap ? 'Pela tabela' : 'Ao vivo') : LIVE && e && e.none ? 'Sem previsão agora' : esc(brief(z.p.L))}</span></span><span class="e">${m ? `<b>${m.min < 1 ? 'Agora' : Math.round(m.min) + ' min'}</b>` : ''}<span class="go">Entrei</span></span></button>`; }).join('') + `<p class="pd sm" id="bnote"${busNote() ? '' : ' hidden'}>${esc(busNote())}</p>`
+      (!v0.s.on ? `<div style="padding-top:8px">${firstHTML(v0.p, g.p.st[g.a])}</div><div class="bs"><button class="btn p" type="button" data-act="other">${ic('bus')}Ver outros ônibus</button></div>` : Q.length > 1 ? Q.map(z => { const e = eta(z.p, z.a), m = e && e.mins && e.mins.find(y => goodFor(y, z.p, z.b)); return `<button class="row" type="button" data-act="board" data-n="${esc(z.p.L.n)}">${plate(z.p.L)}<span class="t"><span class="nm">Letreiro ${esc(z.p.dest)}</span><span class="s">${m ? fonte(m, z.a) : LIVE && e && e.none ? 'Sem previsão agora' : esc(brief(z.p.L))}</span></span><span class="e">${m ? `<b>${m.min < 1 ? 'Agora' : Math.round(m.min) + ' min'}</b>` : ''}<span class="go">Entrei</span></span></button>`; }).join('') + `<p class="pd sm" id="bnote"${busNote() ? '' : ' hidden'}>${esc(busNote())}</p>`
         : nextHTML(g, null) + (LIVE ? '' : `<p class="pd sm" style="padding-top:0">${esc(stText(g.p.L)[1])}. ${esc(stText(g.p.L)[2])}</p>`)) +
-      acaoHTML() + goalHTML() + offAhead() + simHTML() + `<p class="pd sm mut" style="padding-top:0">${NAV.din ? 'O app percebeu pelos sinais que o metal do ônibus tampa e pela sua posição na plataforma. Se errou, toque em Ainda não entrei.' : ESP ? 'Se você entrar com o ônibus ainda parado, o app tenta perceber. Se ele não disser nada, toque em Entrei. Quando o ônibus sai, ele percebe pela posição.' : 'Quando o ônibus sair com você dentro, o app percebe sozinho. Com ele parado no ponto, toque em Entrei.'}</p>` + etapas + shareHTML();
+      acaoHTML() + rumoHTML() + goalHTML() + offAhead() + simHTML() + `<p class="pd sm mut" style="padding-top:0">${NAV.din ? 'O app percebeu pelos sinais que o metal do ônibus tampa e pela sua posição na plataforma. Se errou, toque em Ainda não entrei.' : ESP ? 'Se você entrar com o ônibus ainda parado, o app tenta perceber. Se ele não disser nada, toque em Entrei. Quando o ônibus sai, ele percebe pela posição.' : 'Quando o ônibus sair com você dentro, o app percebe sozinho. Com ele parado no ponto, toque em Entrei.'}</p>` + etapas + shareHTML();
   } else {
     const [n, kN] = E.faltam(g, NAV.s), nm = D.aqui(ponto(g, g.b)), rem = Math.max(0, g.p.s[g.b] - NAV.s), done = NAV.fired.a0, st = E.situacao(NAV, now), z = NAV.prev[NAV.i], nb = nx && nx.k === 'b' ? nx : null, so = !done && acaba() && NAV.eta; // so: o destino é o próprio lugar de descer, e uma hora só basta
-    al = done || n === 1;
-    A = NAV.fired.over ? `${ic('alert')}<div><b>Você passou do ponto</b><span>Desça no próximo: o app refaz o caminho</span></div>` : done ? `${ic('pin')}<div><b>Desça aqui</b><span>${esc(nm)}${nb ? `. Depois, pegue o ${esc(orList(names(nb)))}` : ''}</span></div>` : `${ic('bus')}<div><b>${st && st[0] === 'saindo' ? `Você está no ${esc(g.p.L.n)}` : n <= 1 ? 'O próximo ponto é o seu' : `Faltam ${n} pontos`}</b><span>${st && st[0] === 'saindo' ? 'Ele ainda não saiu' + (NAV.sai && NAV.sai > now ? ', sai às ' + clk(NAV.sai) : '') : n <= 1 ? (E.term(g.p.st[g.b]) ? '' : 'Dê o sinal. ') + esc(nm) : 'Próximo: ' + esc(D.aqui(ponto(g, kN)))}</span></div>`;
-    h = (done ? bar('Chegou', esc(nm)) : bar(mn(so ? (so - now) / 6e4 : rideLeft(g)), `${fm(rem)} até descer ${esc(G.inAt(nm))}, <span class="jt">às ${clk(so || z && z[1] || now + rideLeft(g) * 6e4)}</span>`)) + acaoHTML() + (nx && !so ? goalHTML() : '') + offAhead() + simHTML() +
+    al = done || (n === 1 && !g.sem);
+    A = g.sem ? `${ic('bus')}<div><b>${done ? `Último ponto do ${esc(g.p.L.n)}` : `Você está no ${esc(g.p.L.n)}`}</b><span>${done ? 'Desça aqui' : st && st[0] === 'saindo' ? 'Ele ainda não saiu' + (NAV.sai && NAV.sai > now ? ', sai às ' + clk(NAV.sai) : '') : 'Próximo ponto: ' + esc(D.aqui(ponto(g, kN)))}</span></div>` : NAV.fired.over ? `${ic('alert')}<div><b>Você passou do ponto</b><span>Desça no próximo: o app refaz o caminho</span></div>` : done ? `${ic('pin')}<div><b>${oFim() ? 'Desça aqui, é o ponto final' : 'Desça aqui'}</b><span>${esc(nm + depoisDaqui(nx))}</span></div>` : `${ic('bus')}<div><b>${st && st[0] === 'saindo' ? `Você está no ${esc(g.p.L.n)}` : n <= 1 ? 'O próximo ponto é o seu' : `Faltam ${n} pontos`}</b><span>${st && st[0] === 'saindo' ? 'Ele ainda não saiu' + (NAV.sai && NAV.sai > now ? ', sai às ' + clk(NAV.sai) : '') : n <= 1 ? (E.term(g.p.st[g.b]) ? '' : 'Dê o sinal. ') + esc(nm) : 'Próximo: ' + esc(D.aqui(ponto(g, kN)))}</span></div>`;
+    h = (g.sem ? bar('Linha ' + esc(g.p.L.n), 'Letreiro ' + esc(g.p.dest)) : done ? bar('Chegou', esc(nm)) : bar(mn(so ? (so - now) / 6e4 : rideLeft(g)), `${fm(rem)} até descer ${esc(G.inAt(nm))}, <span class="jt">às ${clk(so || z && z[1] || now + rideLeft(g) * 6e4)}</span>`)) + (g.sem ? rumoHTML() + acaoHTML() : acaoHTML() + rumoHTML()) + (nx && !so ? goalHTML() : '') + offAhead() + simHTML() +
       (NAV.mi && nb ? `<p class="pd sm warn" style="padding-top:0">Não deve dar tempo de pegar o ${esc(NAV.mi.n)} das ${clk(NAV.mi.at)}.${NAV.tg ? ` O próximo passa às ${clk(NAV.tg.at)}.` : ''}</p>` : '') +
       (NAV.lost ? `<div class="st warn"><span>O GPS mostra você fora do trajeto do ${esc(g.p.L.n)}<span class="mut sm" style="display:block;font-weight:400">Pode ser um desvio do ônibus.</span></span></div><div class="bs"><button class="btn" type="button" data-act="unboard">Não estou no ônibus</button>${NAV.dest ? '<button class="btn" type="button" data-act="other">Refazer o caminho</button>' : ''}</div>` : '') +
       (!NAV.hand && !done && g.tw && g.tw.length && NAV.s < g.p.s[g.a] + 4000 ? `<div class="chips">${g.tw.map(y => `<button type="button" data-act="swapLine" data-n="${esc(y.p.L.n)}">Entrei no ${esc(y.p.L.n)}</button>`).join('')}</div>` : '') +
-      etapas + avisoHTML() + shareHTML() + `<div class="hd">Pontos até descer</div><ol class="tl" style="--c:${col(g.p.L)}">${pontosHTML(g, kN)}</ol>`;
+      etapas + (g.sem ? '' : avisoHTML()) + shareHTML() + `<div class="hd">${g.sem ? 'Próximos pontos' : 'Pontos até descer'}</div><ol class="tl" style="--c:${col(g.p.L)}">${pontosHTML(g, kN)}</ol>`;
   }
   q.className = al ? 'al' : ''; if (q.dataset.h !== A) { q.innerHTML = A; q.dataset.h = A; }
   // notificação da viagem: o que está no alto da tela e a hora de chegada
-  const nt = ($('b', q) || {}).textContent || '', b = NAV.bus, nx1 = [NAV.phase === 'wait' && b && b.i === NAV.i && b.at ? `${NAV.din ? 'Sai' : 'Passa'} às ${clk(b.at)}` : '', NAV.eta ? `Chega ${G.inAt(goalName())} às ${clk(NAV.eta)}` : goalName() ? 'Até ' + goalName() : ''].filter(Boolean).join('. ');
+  const nt = ($('b', q) || {}).textContent || '', b = NAV.bus, nx1 = [NAV.phase === 'wait' && b && b.i === NAV.i && b.at ? `${NAV.din ? 'Sai' : 'Passa'} às ${clk(b.at)}` : '', NAV.fp ? 'Vai a pé para algum lugar? Toque para escolher' : NAV.phase === 'ride' && g.sem ? 'Onde você vai descer? Toque para escolher' : NAV.eta ? `Chega ${G.inAt(goalName())} às ${clk(NAV.eta)}` : goalName() ? 'A' + G.ateAt(goalName()).slice(1) : ''].filter(Boolean).join('. ');
   const no = nt + nx1 + bota().join(); if (NAV.note !== no) { NAV.note = no; tripNote(nt, nx1); }
   if (NAV.html !== h) { NAV.html = h; const a = document.activeElement, act = a && a.dataset && a.dataset.act; show(h, !NAV.top); NAV.top = false; if (act) { const b1 = $(`#body [data-act="${act}"]`); if (b1) b1.focus({ preventScroll: true }); } }
 }
@@ -3387,7 +3943,7 @@ function pontosHTML(g, kN) {
     if (k < g.b && R[k + 1] === R[k] && k + 1 <= g.b) continue;
     const gone = g.p.s[k] <= NAV.s + 25, ids = []; for (let j = k; j >= g.a && R[j] === R[k]; j--) ids.unshift(C.N.S.id[g.p.st[j]]);
     if (gone && k < kN && R[k] < R[kN] - 1) continue;
-    out.push(`<li class="${k === g.b ? 'my' : gone ? 'gone' : ''}"><span class="nm">${esc(ponto(g, k))}</span><span class="s">${k === g.b ? 'Você desce aqui' : gone ? 'Já passou' : (ids.length > 1 ? 'Pontos ' : 'Ponto ') + orList(ids).replace(' ou ', ' e ')}</span></li>`);
+    out.push(`<li class="${k === g.b && !g.sem ? 'my' : gone ? 'gone' : ''}"><span class="nm">${esc(ponto(g, k))}</span><span class="s">${k === g.b && !g.sem ? 'Você desce aqui' : gone ? 'Já passou' : (ids.length > 1 ? 'Pontos ' : 'Ponto ') + orList(ids).replace(' ou ', ' e ')}</span></li>`);
   }
   return out.join('');
 }
@@ -3399,7 +3955,7 @@ function simOn() { NAV.sim = true; NAV.simp = null; NAV.sw = 0; navPaint(); }
 function simula(now) {
   const g = NAV.I[NAV.i], m = g.k === 'w' ? g.r.m : C.geom(g.p), out = [], f = NAV.fired;
   if (NAV.phase === 'walk') { NAV.s = Math.min(m.len, NAV.s + 11); if (m.len - NAV.s < 14) out.push({ e: NAV.I[NAV.i + 1] ? 'ponto' : 'chegou' }); }
-  else if (NAV.phase === 'wait') { NAV.sw = NAV.sw || now; if (g.b != null && now - NAV.sw > 8000) { NAV.sw = 0; out.push({ e: 'entrou', i: NAV.i, s: g.p.s[g.a], t: now }); } }
+  else if (NAV.phase === 'wait') { NAV.sw = NAV.sw || now; if (now - NAV.sw > 8000) { NAV.sw = 0; out.push({ e: 'entrou', i: NAV.i, s: g.p.s[g.a], t: now }); } }
   else if (f.a0) { if (now - NAV.end > 5000) out.push({ e: 'desceu', t: NAV.tA }); }
   else {
     NAV.s = NAV.sg = Math.min(g.p.s[g.b], NAV.s + 45); const n = E.faltam(g, NAV.s)[0];
@@ -3411,7 +3967,7 @@ function simula(now) {
 let tickAt = 0;
 function navTick() {
   if (!NAV) return;
-  const now = tickAt = Date.now(), i = NAV.i, ph = NAV.phase;
+  const now = tickAt = Date.now(), i = NAV.i, ph = NAV.phase; if (NAV.fp) { esperaRumo(now); return; }
   for (const e of NAV.sim ? simula(now) : E.bate(NAV, now)) { acontece(e, now); if (!NAV) return; }
   if (NAV.phase === 'walk' && NAV.i === i && ph === 'walk') { const x = stepsOf(NAV.I[i]); if (x.nx && x.nx.s - NAV.s < 32 && NAV.said !== x.j) { NAV.said = x.j; buzz([120]); if (S.aviso === 'voz') speak(TURN[x.nx.turn] + (x.nx.name ? ' ' + naRua(x.nx.name) : '')); } }
   tickEta(); parece(now); dizFicou(); dizVem(now); if (!document.hidden) navDraw(); navPaint();
@@ -3425,15 +3981,15 @@ function replan(P, msg) {
   const pe = r.walk != null && r.walk < 1800 && !(x0 && x0.t < r.walk / C.WALK), x = pe ? { I: [{ k: 'w', to: { lat: NAV.dest.lat, lon: NAV.dest.lon, name: goalName() }, r: walk(o, NAV.dest) }] } : x0; // já está perto: vai a pé
   if (!x) return false;
   if (NAV.phase === 'ride' && !NAV.H.some(h => h.c === 'd' && h.i === NAV.i)) { const g = NAV.I[NAV.i]; anota('d', Date.now(), g.p.L.n, C.near(P.lat, P.lon, 1, 400).map(s => C.stopName(s.i))[0] || ''); }
-  if (!pe) refine(o, NAV.dest, x); NAV.I = x.I; NAV.H = NAV.H.map(h => Object.assign({}, h, { i: -1 })); Object.assign(NAV, { near: {}, hold: {}, volta: null, un: null, nt: null, tg: null, mi: null, skip: null, sai: null });
+  if (!pe) refine(o, NAV.dest, x); NAV.I = x.I; NAV.H = NAV.H.map(h => Object.assign({}, h, { i: -1 })); Object.assign(NAV, { near: {}, hold: {}, volta: null, un: null, nt: null, tg: null, mi: null, skip: null, sai: null, fp: 0 });
   anota('m', Date.now(), '', '', -1); toast(msg || 'Você saiu do caminho. Refiz a rota.'); enter(0); return true;
 }
 // fim da viagem: 'arrived' (chegou) ou 'cancelled' (cancelou). Quem está com o link vê a mesma coisa
 function finish(st) {
   st = typeof st === 'string' ? st : 'arrived';
-  const P = pos(), ok = st === 'arrived', sim = NAV.sim, tell = ok && S.share ? `Cheguei ${G.inAt(goalName())} às ${clk(Date.now())}.` : '';
+  const P = pos(), ok = st === 'arrived', sim = NAV.sim, tell = ok && S.share ? `Cheguei ${goalName() ? G.inAt(goalName()) + ' ' : ''}às ${clk(chegouAs())}.` : '';
   shareEnd(st); NAV = null; saveNav(); keepAwake(false); tripNote(null); if (!tell) toast(ok ? 'Você chegou.' : 'Viagem cancelada.');
-  if (P && !sim) { S.me = { lat: P.lat, lon: P.lon, label: hoodAt(P.lat, P.lon).replace('Perto de ', ''), src: 'gps' }; store.set('me', S.me); S.lk = {}; PL = PLL = null; }
+  if (P && !sim) { S.me = { lat: P.lat, lon: P.lon, label: hoodAt(P.lat, P.lon).replace('Perto de ', ''), src: 'gps', acc: P.acc, at: Date.now() }; store.set('me', S.me); S.lk = {}; PL = PLL = null; }
   if (ok) { history.replaceState(null, '', '#'); HS.length = 0; }
   endUI();
   // a página do link só avisa quem está com ela aberta: um toque manda "cheguei" para quem não está
@@ -3455,11 +4011,10 @@ function board(t) {
   if (!n && g.tw && g.tw.length) { modal('Em qual você entrou?', [g].concat(g.tw).map(z => `<button class="row" type="button" data-act="board" data-n="${esc(z.p.L.n)}">${plate(z.p.L)}<span class="t"><span class="nm">Letreiro ${esc(z.p.dest)}</span></span></button>`).join('')); return; }
   const q = n && n !== g.p.L.n ? g.tw.find(z => z.p.L.n === n) || g : g, j = NAV.I.indexOf(g);
   const entra = () => {
-    if (q.b == null) { chooseStop(q.p, q.a + 1, 'Onde você vai descer?', k => { q.b = k; entra(); }); return; }
     const now = Date.now(), de = NAV.I[NAV.i], sai = NAV.tg && NAV.tg.i === j ? NAV.tg.at : null;
     const d = NAV.din, q0 = queda(); if (d || q0 != null) conferiu(d ? true : null, q0);
     muda('', `Você entrou no ${q.p.L.n}.`, 'Desfazer', () => { naoPerdeu(j, now); if (off) anota('d', NAV.tA || now, de.p.L.n, ponto(de, de.b)); if (q !== g) toLineLeg(g, q.p.L.n); E.vai(NAV, j, 'ride', { hand: true }); NAV.sai = sai; anota('e', d ? d.t : now, g.p.L.n, ponto(g, g.a)); });
-    if (d) NAV.un.cf = 1; buzz([120]);
+    if (d) NAV.un.cf = 1; buzz([120]); if (NAV.I[NAV.i].sem) rumo(); // já conta que ela entrou, e só depois pergunta onde ela desce
   };
   if (!NAV.sim) {
     const s = service(q.p, q.a), A = C.stop(q.p.st[q.a]), d = longe(A, 350), P = pos();
@@ -3489,7 +4044,7 @@ window.lcMov = (t0, csv) => {
   v.forEach((x, k) => { if (x) E.sente(N, t0 + movOff + k * 50, x / 100); });
 };
 function gpsOn() { // só durante o guia, para não gastar bateria
-  if (gw != null || IN_CLAUDE) return;
+  if (gw != null || IN_CLAUDE) return; paraGps();
   window.addEventListener('devicemotion', onMov);
   if (navigator.geolocation) gw = navigator.geolocation.watchPosition(p => setFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy || 50), e => { gErr = e.code; }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   // no app do celular, um serviço também manda a posição: o guia, os avisos e o link continuam com a tela apagada
@@ -3500,11 +4055,28 @@ window.lcFix = (lat, lon, acc, de) => {
   if (MED) MED.N.F = MED.N.F.concat({ t: Date.now(), lat, lon, acc: acc || 30, de }).slice(-90);
   if (NAV) { setFix(lat, lon, acc || 30, de); if (Date.now() - tickAt > 2500) beat(); }
 };
-let gpsAt = 0;
-function gpsRefresh() { // ao abrir ou voltar para o app, confere se a pessoa mudou de lugar
+let gpsAt = 0, gl = null, glT = 0;
+// O GPS acerta aos poucos: a primeira posição costuma vir do Wi-Fi e das antenas, com dezenas de metros de erro, e a boa chega segundos depois.
+// Lê por até 15 segundos, ou até ela ficar boa. f(lat, lon, erro, n): n é 0 na primeira
+function leGps(f, no) {
+  paraGps(); let n = 0; glT = setTimeout(paraGps, 15000);
+  gl = navigator.geolocation.watchPosition(p => { const c = p.coords, e = c.accuracy || 50; f(c.latitude, c.longitude, e, n++); if (e <= 6) paraGps(); }, e => { if (!n) { paraGps(); no(e); } }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+}
+function paraGps() { clearTimeout(glT); if (gl != null) navigator.geolocation.clearWatch(gl); gl = null; }
+function gpsRefresh() { // ao abrir, ao voltar para o app e, com o início na tela, a cada minuto: a pessoa mudou de lugar?
   if (IN_CLAUDE || NAV || !S.me || S.me.src !== 'gps' || !navigator.geolocation || Date.now() - gpsAt < 60000) return;
-  gpsAt = Date.now();
-  navigator.geolocation.getCurrentPosition(p => { const la = p.coords.latitude, lo = p.coords.longitude; if (NAV || !S.me || S.me.src !== 'gps' || G.dist(la, lo, S.me.lat, S.me.lon) < 60) return; S.me = { lat: la, lon: lo, label: hoodAt(la, lo).replace('Perto de ', ''), src: 'gps' }; store.set('me', S.me); S.lk = {}; PL = PLL = null; drawMe(); if (!S.q && !S.pickQ && !S.pickFor) route(); }, () => { /* fica com a última posição */ }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
+  gpsAt = Date.now(); leGps(melhora, () => { /* fica com a última posição */ });
+}
+// Posição nova: vale se é mais certa que a de antes, se não cabe no erro das duas ou se a outra já é velha. Longe da outra, a tela começa de
+// novo; perto, só o início muda, e só se mudou alguma coisa
+function melhora(lat, lon, acc) {
+  const m = S.me; if (NAV || !m || m.src !== 'gps') return;
+  const d = G.dist(lat, lon, m.lat, m.lon), e = m.acc == null ? 60 : m.acc; if (acc > e && d < acc + e && Date.now() - (m.at || 0) < 6e5) return;
+  const segue = S.view === 'home' && map.latLngToContainerPoint([m.lat, m.lon]).distanceTo(meio()) < 40; // o mapa estava centrado nela
+  S.me = { lat, lon, label: hoodAt(lat, lon).replace('Perto de ', ''), src: 'gps', acc, at: Date.now() }; store.set('me', S.me); if (SITE) SITE.near(lat, lon); drawMe();
+  if (d >= 60) { S.lk = {}; PL = PLL = null; }
+  if (S.pickFor || document.body.classList.contains('busca')) return;
+  if (d >= 60) route(); else if (S.view === 'home') { const h = CASA && CASA.i, T = plataformas(), v = T ? T.sabe ? T[0] : null : maisPerto(); if (d > 15 || h !== (v && v.i)) vHome(true); if (segue && d > 5) center([lat, lon], null, true); }
 }
 function buzz(p) {
   if (!S.vib) return;
@@ -3516,6 +4088,7 @@ function warn(title, text, vib, voice) { buzz(vib); tripNote(title, text, true);
 // o botão da notificação (app 1.7 em diante): a mesma resposta do botão da tela, sem abrir o app. [código, texto]
 function bota() {
   const g = NAV && !NAV.sim && NAV.I[NAV.i]; if (!g || g.k !== 'b') return ['', ''];
+  if (NAV.fp) return ['fim', 'Já cheguei'];
   if (NAV.din) return ['notin', 'Ainda não entrei'];
   if (NAV.phase === 'wait' && !NAV.far && legS(g).s.on) { const n = NAV.bus && NAV.bus.i === NAV.i ? NAV.bus.n : g.p.L.n; return ['board:' + n, 'Entrei no ' + n]; }
   return NAV.phase === 'ride' && NAV.fired.a0 && !NAV.fired.over ? ['left', 'Desci do ' + g.p.L.n] : ['', ''];
@@ -3559,7 +4132,11 @@ async function viewerUp() {
   } catch (e) { return null; }
 }
 function shareStart() {
-  if (S.nome != null) { shareGo(); return; }
+  if (S.nome != null) {
+    // sem um lugar, o link acabaria no ponto de descer: pergunta uma vez, e dá para não dizer
+    const j = ultBus(); if (j < 0 || temLugar() || NAV.fp || NAV.perg) { shareGo(); return; }
+    NAV.perg = 1; rumo(shareGo, `<div class="bs pe"><button class="btn" type="button" data-act="shSo">${semB(NAV.I[j]) ? 'Compartilhar sem dizer para onde' : 'Compartilhar só até o ponto'}</button></div>`); return;
+  }
   modal('Compartilhar a viagem', `<p class="pd">Como você quer aparecer para quem abrir o link?</p><div class="pd" style="padding-top:0"><input class="fld" id="snm" maxlength="24" placeholder="Seu nome" aria-label="Seu nome" autocomplete="given-name"></div><div class="bs"><button class="btn p" type="button" data-act="shName">${ic('share')}Criar o link</button></div>`);
   setTimeout(() => { const f = $('#snm'); if (f) f.focus(); }, 60);
 }
@@ -3593,21 +4170,21 @@ function shareSend() {
 // o que vai no link, e a lista de etapas desta tela: onde a pessoa está, o que já aconteceu e a hora do que falta (diario.js)
 function snapShare() {
   const now = Date.now(), g = NAV.I[NAV.i], P = pos(), m = g.k === 'w' ? g.r.m : C.geom(g.p), rd = NAV.phase === 'ride', A = g.k === 'b' && C.stop(g.p.st[g.a]), b = NAV.bus, q = NAV.din ? ['dentro', NAV.din.t] : E.situacao(NAV, now) || (talvez(now) ? ['saida', b.at - 6e5] : null), min = v => v == null ? null : Math.floor(v / 6e4);
-  const ll = NAV.phase === 'wait' ? noTerminal() || (P ? [P.lat, P.lon] : [A.lat, A.lon]) : P && NAV.d > (rd ? 120 : 35) ? [P.lat, P.lon] : G.pointAt(m, NAV.s);
-  return { v: 2, t: now, st: rd && NAV.fired.a0 ? 'off' : NAV.phase, nm: S.nome || '', la: fix6(ll[0]), lo: fix6(ll[1]), hd: Math.round(G.headingAt(m, NAV.s)), eta: NAV.eta ? Math.round(NAV.eta) : null, e0: min(NAV.eta0), i: NAV.i, left: rd && g.b != null ? E.faltam(g, NAV.s)[0] : null, sim: NAV.sim ? 1 : 0, gps: P ? 1 : 0,
+  const ll = NAV.fp ? NAV.fl : NAV.phase === 'wait' ? noTerminal() || (P ? [P.lat, P.lon] : [A.lat, A.lon]) : P && NAV.d > (rd ? 120 : 35) ? [P.lat, P.lon] : G.pointAt(m, NAV.s);
+  return { v: 2, t: now, st: rd && NAV.fired.a0 ? 'off' : NAV.phase, nm: S.nome || '', la: fix6(ll[0]), lo: fix6(ll[1]), hd: Math.round(G.headingAt(m, NAV.s)), eta: NAV.eta ? Math.round(NAV.eta) : null, e0: min(NAV.eta0), i: NAV.i, left: rd && !semB(g) ? E.faltam(g, NAV.s)[0] : null, m: g.k === 'w' ? Math.round(Math.max(0, m.len - NAV.s)) : null, sim: NAV.sim ? 1 : 0, gps: P ? 1 : 0,
     H: diario(), P: NAV.I.slice(NAV.i).map((_, k) => (NAV.prev[NAV.i + k] || [null, null]).map(min)),
     B: rd ? (q && q[0] === 'saindo' && NAV.sai > now ? [min(NAV.sai), 1] : null) : b && b.at && b.i <= NAV.i + 1 ? [min(b.at), b.live ? 1 : 0] : null, q: q ? [q[0], Math.round(q[1] / 1000)] : null };
 }
 const diario = () => NAV.H.slice(0, 1).concat(NAV.H.slice(1).slice(-15)).map(h => h.c === 'i' || h.c === 'm' ? [h.c, Math.round(h.t / 1000)] : [h.c, Math.round(h.t / 1000), String(h.a || '').slice(0, 48), typeof h.b === 'number' ? h.b : String(h.b || '').slice(0, 48)].concat(h.so ? [1] : []));
 // as partes da viagem e o destino
 function partsShare() {
-  const last = NAV.I[NAV.I.length - 1], D1 = last.k === 'w' ? last.to : last.b != null ? C.stop(last.p.st[last.b]) : null;
-  return { to: D1 ? [goalName().slice(0, 60), fix6(D1.lat), fix6(D1.lon)] : null, L: NAV.I.map(g => g.k === 'w' ? ['w', (g.to.name || '').slice(0, 48)] : ['b', g.p.L.n, col(g.p.L), g.p.dest, ponto(g, g.a).slice(0, 48), g.b == null ? '' : ponto(g, g.b).slice(0, 48)].concat(g.tw && g.tw.length && !(NAV.phase === 'ride' && g === NAV.I[NAV.i]) ? [names(g).slice(1, 6).join(' ')] : [])) };
+  const last = NAV.I[NAV.I.length - 1], D1 = NAV.fp ? null : last.k === 'w' ? last.to : !semB(last) ? C.stop(last.p.st[last.b]) : null;
+  return { to: D1 ? [goalName().slice(0, 60), fix6(D1.lat), fix6(D1.lon)] : null, L: NAV.I.map(g => g.k === 'w' ? ['w', (g.to.name || '').slice(0, 48)] : ['b', g.p.L.n, col(g.p.L), g.p.dest, ponto(g, g.a).slice(0, 48), semB(g) ? '' : ponto(g, g.b).slice(0, 48)].concat(g.tw && g.tw.length && !(NAV.phase === 'ride' && g === NAV.I[NAV.i]) ? [names(g).slice(1, 6).join(' ')] : [])) };
 }
 // e o desenho do caminho que falta, resumido até caber na mensagem
 const bytes = o => new TextEncoder().encode(JSON.stringify(o)).length;
 function snapRoute(x) {
-  Object.assign(x, partsShare()); const max = Math.min(2300, 4250 - bytes(x));
+  Object.assign(x, partsShare()); if (NAV.fp) { x.rt = []; return; } const max = Math.min(2300, 4250 - bytes(x));
   for (const tol of [12, 25, 50, 100, 200, 400, 700]) {
     x.rt = NAV.I.slice(NAV.i).map((g, j) => {
       if (g.k === 'b' && g.b == null) return null;
@@ -3638,7 +4215,7 @@ async function publish(force) {
 // fim: 'arrived' (chegou), 'cancelled' (cancelou) ou 'ended' (parou de compartilhar)
 function shareEnd(st) {
   const sh = S.share; if (!sh) return;
-  store.set('fim', { topic: sh.topic, key: sh.key, own: sh.own, base: sh.base, m: Object.assign({ v: 2, t: Date.now(), st, nm: S.nome || '', to: NAV ? goalName().slice(0, 60) : '' }, NAV && st === 'arrived' ? { H: diario() } : {}) });
+  store.set('fim', { topic: sh.topic, key: sh.key, own: sh.own, base: sh.base, m: Object.assign({ v: 2, t: Date.now(), st, nm: S.nome || '', to: NAV ? goalName().slice(0, 60) : '' }, NAV && st === 'arrived' ? { H: diario() } : {}, NAV && NAV.fp && st === 'arrived' ? { ch: chegouAs() } : {}) });
   S.share = null; store.set('share', null); sendEnd(0);
 }
 // o aviso de fim tem de chegar: tenta até conseguir, mesmo que o app feche e abra depois
@@ -3653,7 +4230,7 @@ async function sendEnd(n) {
     const c = store.get('fim', null); if (c && c.topic === f.topic) store.set('fim', null);
   } catch (e) { endT = setTimeout(() => sendEnd(n + 1), Math.min(6e4, 4000 * Math.pow(1.6, n))); }
 }
-window.addEventListener('online', () => sendEnd(0));
+window.addEventListener('online', () => { sendEnd(0); if (S.share) { S.share.retry = 0; publish(); } }); // a internet voltou: o link não espera a próxima tentativa
 
 // ---------- busca ----------
 let qT = 0;
@@ -3661,6 +4238,10 @@ const PH = 'Linha, ponto ou destino';
 function clearQ() { $('#q').value = ''; S.q = ''; S.viaQ = ''; if (S.pickQ || $('#q').placeholder !== PH) { S.pickQ = false; $('#q').placeholder = PH; } $('#q').blur(); route(); }
 const KI = { terminal: 'bus', setor: 'pin', cidade: 'pin', rua: 'pin', lugar: 'pin', estab: 'pin', ponto: 'bus' };
 let RES = [], fxT = 0;
+// no site a lista de estabelecimentos é baixada só quando faz falta. Enquanto ela não chega, a busca não diz que não achou; se ninguém a pediu ("t 9" é rua),
+// não fala dela. tem: já há algo na tela
+const chegando = (q, tem) => SITE && (estP || estBad) && q.trim().length >= 2 && C.ready().lug && !C.ready().est ? `<p class="pd mut sm">${estP ? (tem ? 'Buscando também nos estabelecimentos…' : 'Procurando nos estabelecimentos…') : 'A lista de estabelecimentos não carregou. ' + AGAIN}</p>` : '';
+const CARREGA = '<p class="pd mut">Carregando setores, ruas e lugares…</p>';
 // full: também tenta corrigir a digitação (depois de uma pausa, porque é mais demorado)
 function onQ(full) {
   const q = $('#q').value; S.q = q; clearTimeout(fxT); full = full === true;
@@ -3677,11 +4258,11 @@ function onQ(full) {
   const hP = (pt.length || pre.length) && !S.pickQ ? `<div class="hd">Número do ponto</div>${pt.map(x => stopRow(x.r.stop)).join('')}${pre.map(([, i]) => stopRow(i)).join('')}` : '';
   const hG = pl.length ? `<div class="hd">${S.pickQ ? 'Você está em' : 'Ir para'}</div>${pl.slice(0, num ? 6 : lines.length ? 12 : 26).map(({ r, i }) => `<button class="row" type="button" data-r="${i}">${ic(KI[r.kind])}<span class="t"><span class="nm">${esc(r.name)}</span><span class="s">${esc(r.sub)}</span></span>${near ? `<span class="e">${fm(G.dist(S.me.lat, S.me.lon, r.lat, r.lon))}</span>` : ''}</button>`).join('')}` : '';
   // número: linha e ponto primeiro; texto: lugares primeiro
-  let h = (RES.fix ? `<p class="pd sm mut" style="padding-bottom:0">Resultados para <b>${esc(RES.fix)}</b></p>` : '') + (isL ? hL + hP + hG : hG + hL);
+  const seus = lugares(q); // os que ela guardou, antes de tudo
+  let h = seus + (RES.fix ? `<p class="pd sm mut" style="padding-bottom:0">Resultados para <b>${esc(RES.fix)}</b></p>` : '') + (isL ? hL + hP + hG : hG + hL);
   if (!h && RES.weak && !full) h = '<p class="pd mut">Procurando…</p>';
-  const more = SITE && !num && q.trim().length >= 2 && C.ready().lug && !C.ready().est ? `<p class="pd mut sm">${estP ? (h ? 'Buscando também nos estabelecimentos…' : 'Procurando nos estabelecimentos…') : 'A lista de estabelecimentos não carregou. ' + AGAIN}</p>` : '';
-  if (!h && more) h = more; else if (more) h += more;
-  if (!h) h = C.ready().lug ? `<p class="pd"><b>Nada encontrado para “${esc(q)}”.</b></p><p class="pd mut" style="padding-top:0">Tente o número da linha, o código que fica na placa do ponto, o setor ou a rua.${!C.ready().est ? ' A lista de estabelecimentos ainda está carregando.' : ''}</p>` : '<p class="pd mut">Carregando setores, ruas e lugares…</p>';
+  if (!num) h += chegando(q, h);
+  if (!h) h = C.ready().lug ? `<p class="pd"><b>Nada encontrado para “${esc(q)}”.</b></p><p class="pd mut" style="padding-top:0">Tente o número da linha, o código que fica na placa do ponto, o setor ou a rua.${!C.ready().est && (!SITE || estP) ? ' A lista de estabelecimentos ainda está carregando.' : ''}</p>` : CARREGA;
   show(h);
 }
 function pickRes(r) {
@@ -3690,43 +4271,106 @@ function pickRes(r) {
   if (S.pickQ) { S.pickQ = false; $('#q').placeholder = PH; setMe(o.lat, o.lon, o.label, 'addr'); return; }
   setDest(o, S.viaQ); S.viaQ = '';
 }
-function setDest(o, via) { S.dest = o; store.set('dest', o); S.rec = [o].concat(S.rec.filter(q => q.name !== o.name || G.dist(q.lat, q.lon, o.lat, o.lon) > 200)).slice(0, 6); store.set('rec2', S.rec); S.via = via || ''; PL = null; go('#destino'); }
-function setMe(lat, lon, label, src) { S.me = { lat, lon, label, src }; store.set('me', S.me); if (SITE) SITE.near(lat, lon); S.lk = {}; PL = PLL = null; CUT.clear(); drawMe(); route(); }
-function hoodAt(la, lo) { const s = C.near(la, lo, 1, 2500)[0]; return s ? 'Perto de ' + C.stopName(s.i) + ', ' + (C.N.hn[C.N.S.h[s.i]] || '') : 'Local marcado no mapa'; }
+function setDest(o, via) { S.dest = o; store.set('dest', o); if (!o.lug) S.rec = [o].concat(S.rec.filter(q => q.name !== o.name || G.dist(q.lat, q.lon, o.lat, o.lon) > 200)).slice(0, 6); store.set('rec2', S.rec); S.via = via || ''; PL = null; go('#destino'); }
+// acc: o erro da posição, em metros. Marcada no mapa ela é exata; pelo nome do lugar, não
+function setMe(lat, lon, label, src, acc) { S.me = { lat, lon, label, src, acc: acc == null ? src === 'pick' ? 4 : 30 : acc, at: Date.now() }; store.set('me', S.me); if (SITE) SITE.near(lat, lon); S.lk = {}; PL = PLL = null; CUT.clear(); drawMe(); route(); }
+function hoodAt(la, lo) { const s = C.near(la, lo, 1, 2500)[0], t = s && C.N.T[C.N.tm[s.i]]; return s ? 'Perto de ' + (t ? t.name : C.stopName(s.i)) + ', ' + (C.N.hn[C.N.S.h[s.i]] || '') : 'Local marcado no mapa'; } // no terminal, sem dizer a plataforma: o GPS não sabe
 function useGps() {
   if (!navigator.geolocation || IN_CLAUDE) { toast(IN_CLAUDE ? 'O GPS só funciona no app do celular. Digite o endereço ou marque no mapa.' : 'Este aparelho não informou a localização.'); if (IN_CLAUDE) askWhere(); return; }
   toast('Procurando a sua localização…');
-  navigator.geolocation.getCurrentPosition(p => {
-    gpsAt = Date.now(); const a = p.coords.latitude, b = p.coords.longitude, acc = p.coords.accuracy || 0;
+  leGps((a, b, acc, n) => {
+    if (n) { melhora(a, b, acc); return; }
+    gpsAt = Date.now();
     if (!C.near(a, b, 1, 3e4).length) { toast('Você está fora da Grande Goiânia. Digite um endereço da região ou marque no mapa.'); return; }
     // computador sem GPS adivinha pela internet, com erro de quilômetros: isso apontaria o ponto errado
     if (acc > 1500) { toast(`Este aparelho não sabe onde você está: o erro é de ${fm(acc)}. Digite o endereço ou marque no mapa.`); askWhere(); return; }
-    setMe(a, b, hoodAt(a, b).replace('Perto de ', ''), 'gps'); center([a, b], 16); if (acc > 250) toast(`Localização aproximada, com erro de até ${fm(acc)}. Confira no mapa.`);
-  }, e => toast(e.code === 1 ? 'A localização está bloqueada. ' + (SITE ? 'Libere no cadeado ao lado do endereço do site ou digite onde você está.' : 'Libere nas configurações do celular ou digite o endereço.') : 'O GPS não respondeu. Tente de novo em lugar aberto.'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+    setMe(a, b, hoodAt(a, b).replace('Perto de ', ''), 'gps', acc); if (!plataformas()) center([a, b], 16); if (acc > 250) toast(`Localização aproximada, com erro de até ${fm(acc)}. Confira no mapa.`);
+  }, e => toast(e.code === 1 ? 'A localização está bloqueada. ' + (SITE ? 'Libere no cadeado ao lado do endereço do site ou digite onde você está.' : 'Libere nas configurações do celular ou digite o endereço.') : 'O GPS não respondeu. Tente de novo em lugar aberto.'));
 }
-function askWhere() { S.pickQ = true; const q = $('#q'); q.value = ''; q.placeholder = 'Onde você está?'; chrome({ busca: 1 }); setSnap('pag'); show(`<div class="bs" style="padding-top:14px">${IN_CLAUDE ? '' : `<button class="btn p" type="button" data-act="gps">${ic('mira')}Usar o GPS</button>`}<button class="btn" type="button" data-act="pick">${ic('pin')}Marcar no mapa</button></div><p class="pd mut">Ou digite a rua, o setor ou um lugar perto de você.</p>`); q.focus(); }
+function askWhere() { S.pickQ = true; const q = $('#q'); q.value = ''; q.placeholder = 'Onde você está?'; chrome({ busca: 1 }); setSnap('pag'); show(`<div class="bs" style="padding-top:14px">${IN_CLAUDE ? '' : `<button class="btn p" type="button" data-act="gps">${ic('mira')}Usar o GPS</button>`}<button class="btn" type="button" data-act="pick">${ic('pin')}Marcar no mapa</button></div><p class="pd mut">Ou digite a rua, o setor ou um lugar perto de você.</p>${S.lug.length ? lugares() : ''}`); q.focus(); }
 // pergunta o destino. via: a linha que a pessoa abriu e passa longe, para ter preferência ('*': nenhuma)
-function goWhere(via) { S.viaQ = typeof via === 'string' ? via : S.L.n; const q = $('#q'); q.value = ''; q.placeholder = 'Para onde você vai?'; chrome({ busca: 1 }); setSnap('pag'); show(recentes() || '<p class="pd mut">Digite o setor, a rua, o lugar ou o número do ponto para onde você vai.</p>'); q.focus(); }
-const recentes = () => S.rec.length ? `<div class="hd">Lugares recentes</div>${S.rec.map((o, i) => `<button class="row" type="button" data-rec="${i}">${ic('clock')}<span class="t"><span class="nm">${esc(o.name)}</span>${o.sub ? `<span class="s">${esc(o.sub)}</span>` : ''}</span></button>`).join('')}` : '';
+function goWhere(via) { S.viaQ = typeof via === 'string' ? via : S.L.n; const q = $('#q'); q.value = ''; q.placeholder = 'Para onde você vai?'; chrome({ busca: 1 }); setSnap('pag'); show(lugares() + (recentes() || '<p class="pd mut">Digite o setor, a rua, o lugar ou o número do ponto para onde você vai.</p>')); q.focus(); }
+function recentes() { // sem repetir os que ela guardou
+  const R = S.rec.map((o, i) => S.lug.some(q => G.dist(q.lat, q.lon, o.lat, o.lon) < 30) ? '' : `<button class="row" type="button" data-rec="${i}">${ic('clock')}<span class="t"><span class="nm">${esc(o.name)}</span>${o.sub ? `<span class="s">${esc(o.sub)}</span>` : ''}</span></button>`).join('');
+  return R && `<div class="hd">Lugares recentes</div>${R}`;
+}
 // tocou na busca e ainda não digitou nada
-const dicas = () => { const F = S.fav.map(n => C.line(n)).filter(Boolean); return (F.length ? `<div class="hd">Favoritas</div>${F.map(l => lineRow(l)).join('')}` : '') + recentes() + (F.length && S.rec.length ? '' : '<p class="pd mut">Digite o número da linha, o código da placa do ponto, um setor, uma rua ou um lugar.</p>'); };
+const dicas = () => { const F = S.fav.map(n => C.line(n)).filter(Boolean); return lugares() + (S.lug.length ? guardaRow() : '') + (F.length ? `<div class="hd">Favoritas</div>${F.map(l => lineRow(l)).join('')}` : '') + recentes() + (F.length && S.rec.length ? '' : '<p class="pd mut">Digite o número da linha, o código da placa do ponto, um setor, uma rua ou um lugar.</p>'); };
 function whenModal() {
   const d = new Date((S.when || Date.now() + 6e5) - 3 * 36e5).toISOString().slice(0, 16);
   modal('Quando você vai sair?', `<div class="bs" style="padding-top:0"><button class="btn${S.when ? '' : ' p'}" type="button" data-act="whenNow">Agora</button></div><div class="pd"><label class="sm mut" for="wt">Ou escolha o dia e a hora</label><input class="fld" id="wt" type="datetime-local" value="${d}" style="margin-top:6px"></div><div class="bs"><button class="btn" type="button" data-act="whenOk">${ic('check')}Usar este horário</button></div>`);
 }
 function setWhen(ms) { S.when = ms; PL = null; dlg.close(); if (S.view === 'planejar') vPlanejar(); else vPlan(); }
-function startPick() { S.pickFor = 'me'; S.pickQ = false; $('#q').placeholder = PH; $('#q').value = ''; $('#q').blur(); $('#pick').hidden = false; VIZ = null; clearMap(); chrome({ volta: 1, tit: 'Marque no mapa' }); setSnap('min'); show(`<p class="pd">Arraste o mapa até o alfinete ficar onde você está.</p><div class="bs"><button class="btn p" type="button" data-act="pickOk">${ic('check')}Estou aqui</button></div>`); if (S.me) center([S.me.lat, S.me.lon], 16.5); else if (map.getZoom() < 14) map.setZoom(14); }
-function endPick(ok) { const sz = map.getSize(); let ll = null; if (ok) { const x = desk() ? sz.x / 2 + 200 : sz.x / 2, y = desk() ? sz.y / 2 : (sz.y - shPx) / 2; ll = map.containerPointToLatLng([x, y]); } S.pickFor = ''; $('#pick').hidden = true; if (ll) setMe(ll.lat, ll.lng, hoodAt(ll.lat, ll.lng), 'pick'); else route(); }
+function startPick(q) { const lug = q === 'lug', c = lug && LG.lat != null ? LG : S.me; S.pickFor = lug ? 'lug' : 'me'; S.pickQ = false; $('#q').placeholder = PH; $('#q').value = ''; $('#q').blur(); $('#pick').hidden = false; VIZ = null; clearMap(); chrome({ volta: 1, tit: 'Marque no mapa' }); setSnap('min'); show(`<p class="pd">Arraste o mapa até o alfinete ficar ${lug ? 'no lugar certo' : 'onde você está'}.</p><div class="bs"><button class="btn p" type="button" data-act="pickOk">${ic('check')}${lug ? 'É aqui' : 'Estou aqui'}</button></div>`); if (c) center([c.lat, c.lon], lug ? 18 : 16.5); else if (map.getZoom() < 14) map.setZoom(14); }
+function endPick(ok) { const sz = map.getSize(); let ll = null; if (ok) { const x = desk() ? sz.x / 2 + 200 : sz.x / 2, y = desk() ? sz.y / 2 : (sz.y - shPx) / 2; ll = map.containerPointToLatLng([x, y]); } const lug = S.pickFor === 'lug'; S.pickFor = ''; $('#pick').hidden = true; if (ll && !lug) setMe(ll.lat, ll.lng, hoodAt(ll.lat, ll.lng), 'pick'); else route(); if (ll && lug && LG) { poeLG(ll.lat, ll.lng, 0); LG.mapa = true; guardaM(); } }
+
+// ---------- lugares guardados ----------
+// Casa, trabalho ou o nome que a pessoa quiser, quantos ela quiser: { name, lat, lon, sub }, com casa e trabalho na frente. Ficam só no aparelho
+// (lc2.lug), e aparecem antes de tudo quando ela vai dizer para onde vai. Em uma viagem compartilhada, quem tem o link vê o que for o destino
+const chaveLug = n => C.nrm(n) || n, lugIc = n => ({ casa: 'casa', trabalho: 'maleta', servico: 'maleta' }[C.nrm(n)] || 'star');
+const lugMiolo = o => `<span class="q">${ic(lugIc(o.name))}</span><span class="t"><span class="nm">${esc(o.name)}</span><span class="s">${esc(o.sub)}</span></span>`;
+const aqui = () => S.me && S.lug.find(o => G.dist(o.lat, o.lon, S.me.lat, S.me.lon) < 60); // em qual deles ela está
+const guardaRow = sempre => aqui() && !sempre ? '' : `<button class="row" type="button" data-act="guarda"><span class="q">${ic('mais')}</span><span class="t"><span class="nm">Guardar onde estou agora</span><span class="s">Como casa, trabalho ou o nome que quiser</span></span></button>`;
+function lugares(q) { // q: o que ela já escreveu; sem nada, a lista inteira
+  const f = q && ' ' + C.nrm(q), R = S.lug.map((o, i) => f && !(' ' + C.nrm(o.name)).includes(f) ? '' : `<button class="row" type="button" data-lug="${i}">${lugMiolo(o)}${S.me ? `<span class="e">${fm(G.dist(S.me.lat, S.me.lon, o.lat, o.lon))}</span>` : ''}</button>`).join('');
+  return R ? `<div class="hd">Seus lugares</div>${R}` : q == null && !S.lug.length ? `<div class="hd">Seus lugares</div>${guardaRow()}` : '';
+}
+function poeLugares(v) { const o = n => ['casa', 'trabalho'].indexOf(C.nrm(n)) + 1 || 3; S.lug = v.sort((a, b) => o(a.name) - o(b.name)); store.set('lug', S.lug); if (document.body.classList.contains('busca')) onQ(); else if (S.view === 'home') vHome(true); else if (S.view === 'fav') vFav(); else if (S.view === 'planejar') vPlanejar(); }
+let LG = null; // o que está sendo guardado: { i: o que já existe e vai mudar de lugar, lat, lon, acc, sub, err: o GPS não veio, mapa: foi marcado no mapa }
+function poeLG(lat, lon, acc) { Object.assign(LG, { lat, lon, acc, sub: hoodAt(lat, lon), err: 0 }); }
+function guarda(i) {
+  LG = { i }; const m = S.me; if (m && m.src === 'gps' && m.acc != null && Date.now() - m.at < 6e4) poeLG(m.lat, m.lon, m.acc);
+  if (IN_CLAUDE || !navigator.geolocation) LG.err = 2;
+  else leGps((lat, lon, acc) => { melhora(lat, lon, acc); if (LG && !LG.mapa && (LG.lat == null || acc <= LG.acc || G.dist(lat, lon, LG.lat, LG.lon) > acc + LG.acc)) { poeLG(lat, lon, acc); pintaLG(); } }, e => { if (LG && LG.lat == null) { LG.err = e.code; pintaLG(); } });
+  guardaM();
+}
+function guardaM() {
+  const o = S.lug[LG.i], linha = n => { const j = S.lug.find(q => chaveLug(q.name) === chaveLug(n)); return `<button class="row" type="button" data-nome="${n}"><span class="q">${ic(lugIc(n))}</span><span class="t"><span class="nm">${n}</span>${j ? `<span class="s">Já guardado: ${esc(j.sub[0].toLowerCase() + j.sub.slice(1))}</span>` : ''}</span>${ic('chev')}</button>`; };
+  modal(o ? `Novo lugar: ${o.name}` : 'Guardar onde você está', `<div id="lgp"></div>${o ? `<div class="bs"><button class="btn p" type="button" data-act="lugTroca">${ic('check')}Usar este lugar</button></div>`
+    : `<div class="hd">Com que nome?</div>${linha('Casa')}${linha('Trabalho')}<div class="pd"><label class="sm mut" for="lgn">Ou escreva outro nome</label><div class="lgn"><input class="fld" id="lgn" maxlength="30" placeholder="Academia, escola, igreja" autocomplete="off"><button class="btn p" type="button" data-act="lugOk">Guardar</button></div></div>`}<p class="pd sm mut" style="padding-top:0">Fica só neste aparelho.</p>`);
+  pintaLG();
+}
+function pintaLG() { // a posição de agora, e se já dá para guardar
+  const e = $('#lgp'); if (!e || !dlg.open) return; const tem = LG.lat != null && LG.acc <= 1500;
+  e.innerHTML = `<div class="row">${ic('pin')}<span class="t"><span class="nm">${tem ? esc(LG.sub) : LG.err === 1 ? 'A localização está bloqueada' : LG.err || LG.lat != null ? 'O aparelho não sabe onde você está' : 'Procurando a sua localização…'}</span>${tem ? LG.mapa ? '' : `<span class="s${LG.acc > 30 ? ' warn' : ''}">${LG.acc > 30 ? `O GPS pode estar errando até ${fm(LG.acc)}. Confira no mapa` : 'Posição do GPS'}</span>` : LG.err ? `<span class="s">${LG.err === 1 ? GPSOFF + ' Ou marque' : 'Marque'} o lugar no mapa.</span>` : ''}</span><button type="button" class="e lk" data-act="lugMapa">${tem ? 'Ver no mapa' : 'Marcar no mapa'}</button></div>`;
+  dlg.querySelectorAll('[data-nome],[data-act=lugOk],[data-act=lugTroca]').forEach(b => { b.disabled = !tem; });
+}
+function guardaLug(nome) { // um nome que já existe muda de lugar, com o sim dela
+  nome = String(nome).replace(/\s+/g, ' ').trim().slice(0, 30).trim(); if (!nome || !LG || LG.lat == null) return;
+  const { lat, lon, sub } = LG, j = S.lug.findIndex(o => chaveLug(o.name) === chaveLug(nome)), o = S.lug[j], f = () => { LG = null; if (dlg.open) dlg.close(); poeLugares(o ? S.lug.map(q => q === o ? { name: o.name, lat, lon, sub } : q) : S.lug.concat({ name: nome, lat, lon, sub })); toast(`Guardei este lugar como ${o ? o.name : nome}.`); };
+  if (o) confirma(`Trocar o lugar de ${o.name}?`, `Hoje: ${esc(o.sub)}.<br>Novo: ${esc(sub)}.`, 'Trocar', f); else f();
+}
+function lugE(t) { const i = +t.dataset.i, o = S.lug[i], b = (act, c, a, st) => `<button class="row" type="button" data-act="${act}" data-i="${i}">${ic(c)}<span class="t nm"${st || ''}>${a}</span></button>`; modal(o.name, `<p class="pd sm mut" style="padding-top:0">${esc(o.sub)}</p><div class="pd" style="padding-top:0"><label class="sm mut" for="lgn">Nome</label><div class="lgn"><input class="fld" id="lgn" maxlength="30" autocomplete="off" value="${esc(o.name)}"><button class="btn" type="button" data-act="lugNome" data-i="${i}">Mudar</button></div></div>${b('lugAqui', 'mira', 'Trocar para onde estou agora')}${b('lugApaga', 'x', 'Apagar', ' style="color:var(--bad)"')}`); }
+function lugNome(t) {
+  const i = +t.dataset.i, n = $('#lgn').value.replace(/\s+/g, ' ').trim(); if (!n) return;
+  if (S.lug.some((o, k) => k !== i && chaveLug(o.name) === chaveLug(n))) { toast('Já existe um lugar com esse nome.'); return; }
+  dlg.close(); poeLugares(S.lug.map((o, k) => k === i ? Object.assign({}, o, { name: n }) : o));
+}
+function lugApaga(t) { const o = S.lug[+t.dataset.i]; confirma(`Apagar ${o.name}?`, 'O lugar sai da sua lista neste aparelho.', 'Apagar', () => poeLugares(S.lug.filter(q => q !== o))); }
 
 // ---------- janelas ----------
 const dlg = $('#dlg');
 function modal(t, h) { dlg.className = ''; dlg.innerHTML = `<div class="h"><span>${esc(t)}</span><button type="button" data-act="close" aria-label="Fechar">${ic('x')}</button></div>${h}`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
-let stopCb = null;
-function chooseStop(p, from, title, cb) {
-  stopCb = cb;
-  modal(title, `<div class="pd"><input class="fld" id="sf" type="search" placeholder="Filtrar por rua, setor ou número" aria-label="Filtrar pontos"></div><div id="sl"></div>`);
-  const pt = () => { const f = C.nrm($('#sf').value); $('#sl').innerHTML = p.st.map((i, k) => k < from ? '' : f && !(' ' + C.nrm(C.stopName(i) + ' ' + C.stopSub(i) + ' ' + C.N.S.id[i])).includes(' ' + f) ? '' : `<button class="row" type="button" data-sk="${k}"><span class="t"><span class="nm">${esc(C.stopName(i))}</span><span class="s">${C.N.S.id[i]}, ${esc(C.stopSub(i))}</span></span></button>`).join('') || '<p class="pd mut">Nenhum ponto com esse nome neste sentido.</p>'; };
-  $('#sf').oninput = pt; pt();
+let stopCb = null, LUG = [], chT = 0, chP = null; // chP: refaz a lista aberta
+// Escolher um ponto da linha p, do from em diante. lug: também vale um lugar, guardado ou digitado; ela diz o que fazer com ele, { k: ponto, txt },
+// ou null se ele não serve. Com p null, só lugares. alem: um botão embaixo. cb(ponto, lugar)
+function chooseStop(p, from, title, cb, lug, alem) {
+  stopCb = cb; LUG = []; const ph = !lug ? 'Filtrar por rua, setor ou número' : p ? 'Lugar, rua ou número do ponto' : 'Rua, setor ou nome do lugar';
+  modal(title, `<div class="pd"><input class="fld" id="sf" type="search" placeholder="${ph}" aria-label="${ph}"></div><div id="sl"></div>${alem || ''}`);
+  const pt = full => {
+    const e = $('#sf'), v = e ? e.value : '', f = C.nrm(v); let h = '', mais = ''; clearTimeout(chT); if (!e) return;
+    if (lug) {
+      if (f && (!SITE || (/[a-zà-ú]{2}/i.test(v) && Date.now() - estBad > 5000))) loadEst();
+      const P = NAV && (pos() || (NAV.fp && { lat: NAV.fl[0], lon: NAV.fl[1] })), R = f.length > 1 ? C.search(v, P || S.me, 200, full !== true) : [], B = R.filter(r => r.kind !== 'ponto'); LUG = []; for (const o of S.lug.filter(o => !f || (' ' + C.nrm(o.name)).includes(' ' + f)).concat(B)) { const x = lug(o); if (x && LUG.push({ o, x }) >= (f ? 8 : 6)) break; }
+      if (R.weak && full !== true) chT = setTimeout(pt, 260, true);
+      h = LUG.map(({ o, x }, i) => `<button class="row" type="button" data-sl="${i}">${o.kind ? ic(KI[o.kind]) : `<span class="q">${ic(lugIc(o.name))}</span>`}<span class="t"><span class="nm">${esc(o.name)}</span><span class="s">${esc(o.kind ? `${o.sub}. ${x.txt}` : x.txt)}</span></span></button>`).join('');
+      if (B.length && !LUG.length && p) h = `<p class="pd sm mut">O ${esc(p.L.n)} não passa perto de nenhum lugar com esse nome.</p>`;
+      if (/[a-zà-ú]/i.test(v)) mais = C.ready().lug ? chegando(v, h) : CARREGA;
+    }
+    const st = !p ? '' : p.st.map((i, k) => k < from ? '' : f && !(' ' + C.nrm(C.stopName(i) + ' ' + C.stopSub(i) + ' ' + C.N.S.id[i])).includes(' ' + f) ? '' : `<button class="row" type="button" data-sk="${k}"><span class="t"><span class="nm">${esc(C.stopName(i))}</span><span class="s">${C.N.S.id[i]}, ${esc(C.stopSub(i))}</span></span></button>`).join('');
+    $('#sl').innerHTML = h + mais + (st && lug ? `<div class="hd">${h ? 'Ou escolha o ponto' : 'Pontos do ' + esc(p.L.n)}</div>` : '') + st || `<p class="pd mut">${!p ? f ? 'Não achei nenhum lugar com esse nome.' : 'Digite para onde você vai.' : 'Nenhum ponto com esse nome neste sentido.'}</p>`;
+  };
+  $('#sf').oninput = lug ? () => { clearTimeout(chT); chT = setTimeout(pt, 110); } : pt; pt(); chP = pt;
 }
 function tableModal() {
   const L0 = S.L, f = L0.f, now = C.clock();
@@ -3746,7 +4390,7 @@ const TEMA = { '': 'Igual ao do celular', light: 'Claro', dark: 'Escuro' };
 function menu() {
   const m = (act, i, a, b) => `<button class="row" type="button" data-act="${act}">${ic(i)}<span class="t"><span class="nm">${a}</span>${b ? `<span class="s">${b}</span>` : ''}</span></button>`, ver = versao();
   dlg.className = 'gav';
-  dlg.innerHTML = `<div class="mrc"><i>${ic('logo')}</i>${NOME}</div>${UP[0] === 'pronta' ? m('upNow', 'down', 'Atualização pronta', 'Toque para usar agora') : UP[0] === 'espera' ? m('upGet', 'down', `Atualização de ${esc(UP[1])} MB`, 'Baixa sozinha no Wi-Fi. Toque para baixar agora') : ''}${m('favs', 'star', 'Favoritas')}${m('avisoM', 'sino', 'Aviso de descer', S.aviso === 'voz' ? 'Escrito e com voz' : 'Escrito')}${m('temaM', 'gear', 'Cores do app', TEMA[store.get('tema', '') || ''])}${m('nomeM', 'share', 'Seu nome no link', S.nome ? esc(S.nome) : 'Sem nome')}${SN && NATIVE && NATIVE.sinais && !NAV ? m('testeM', 'bus', 'Teste no terminal', 'Entrar com o ônibus parado') : ''}<hr>${ver ? m('upLook', 'down', 'Procurar atualização', 'Versão ' + esc(ver)) : SITE && ANDROID ? m('getApp', 'down', 'Baixar o app para Android') : canInstall() ? m('telaIni', 'down', 'Deixar na tela inicial') : ''}${m('indica', 'out', 'Mandar o app para alguém')}${m('sobre', 'info', 'Sobre o app e os dados')}`;
+  dlg.innerHTML = `<div class="mrc"><i>${ic('logo')}</i>${NOME}</div>${UP[0] === 'pronta' ? m('upNow', 'down', 'Atualização pronta', 'Toque para usar agora') : UP[0] === 'espera' ? m('upGet', 'down', `Atualização de ${esc(UP[1])} MB`, 'Baixa sozinha no Wi-Fi. Toque para baixar agora') : ''}${m('favs', 'star', 'Favoritas', 'Linhas, pontos e lugares guardados')}${m('avisoM', 'sino', 'Aviso de descer', S.aviso === 'voz' ? 'Escrito e com voz' : 'Escrito')}${m('temaM', 'gear', 'Cores do app', TEMA[store.get('tema', '') || ''])}${m('nomeM', 'share', 'Seu nome no link', S.nome ? esc(S.nome) : 'Sem nome')}${SN && NATIVE && NATIVE.sinais && !NAV ? m('testeM', 'bus', 'Teste no terminal', 'Entrar com o ônibus parado') : ''}${LIVE ? m('confM', 'clock', 'Conferindo a RMTC', (n => n ? `${n} ônibus ${n > 1 ? 'conferidos' : 'conferido'}` : 'Quanto ela erra')(Object.values(CNF).reduce((s, v) => s + v.length, 0))) : ''}<hr>${ver ? m('upLook', 'down', 'Procurar atualização', `Versão ${esc(ver)}${esH ? `, última procura às ${clk(esH)}` : ''}`) : SITE && ANDROID ? m('getApp', 'down', 'Baixar o app para Android') : canInstall() ? m('telaIni', 'down', 'Deixar na tela inicial') : ''}${m('indica', 'out', 'Mandar o app para alguém')}${m('sobre', 'info', 'Sobre o app e os dados')}`;
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 const opcao = (n, v, c, t) => `<label class="opt"><span>${t}</span><input type="radio" name="${n}" value="${v}"${c ? ' checked' : ''}></label>`;
@@ -3762,23 +4406,27 @@ async function diag() { const e = $('#dg'); if (!e) return; e.innerHTML = '<p cl
 
 // ---------- atualização do app do celular ----------
 // a parte nativa procura, baixa e confere (Updater.java) e responde aqui: situação|MB|versão nova do APK.
-// Sozinha ela procura no máximo de hora em hora, e de 6 em 6 horas se o app só voltou para a tela: por isso a tela pede também, toda vez que abre ou volta.
+// Sozinha ela procura no máximo de hora em hora, e de 6 em 6 horas se o app só voltou para a tela: por isso a tela pede também, toda vez que a pessoa
+// entra no app, sem espera nenhuma entre uma procura e outra.
 // E só responde depois de baixar todas as telas novas. Em internet ruim a pessoa fecha o app antes disso, então o app novo para instalar quem descobre é a
-// própria tela, lendo o começo da lista do site (espia)
-let UP = ['', '', ''], upAsk = 0, upAt = 0, montado = false; // upAsk: a pessoa pediu (1 procurar, 2 baixar já). montado: o mapa já foi lido e a viagem que estava aberta voltou
+// própria tela, lendo o começo da lista do site (espia). A tela confere a assinatura da lista, como a parte nativa (RT.lista)
+let UP = ['', '', ''], upAsk = 0, esT = 0, esH = 0, montado = false; // upAsk: a pessoa pediu (1 procurar, 2 baixar já). esH: hora em que o site respondeu desta vez, que o menu mostra. montado: o mapa já foi lido e a viagem que estava aberta voltou
 const versao = () => NATIVE && NATIVE.version ? NATIVE.version().split(' ')[0] : '';
-const procura = () => { if (NATIVE && !NAV && Date.now() - upAt > 12e4) { upAt = Date.now(); NATIVE.update(false); espia(); } };
+const procura = (n = 0) => { if (!NATIVE) return; if (!NAV) NATIVE.update(false); espia(n); }; // na viagem só lê a lista: baixar telas novas fica para depois dela
 const valor = v => v.split('.').reduce((s, n, i) => s + n / 1e3 ** i, 0); // para comparar versões: a 1.10 vem depois da 1.9
-async function espia() {
-  let t; try { t = await (await fetch(HOME + 'atualiza.txt', { cache: 'no-store', credentials: 'omit' })).text(); } catch (e) { return; } // sem internet vale o que já se sabia
-  const m = /^apk \d+ (\d+(?:\.\d+)*)$/m.exec(t);
-  if (m && valor(m[1]) > valor(versao())) { UP[2] = m[1]; store.set('apk', [m[1], versao()]); novaVersao(); }
+// n: quantas vezes seguidas já falhou. Sem internet na hora de entrar, tenta de novo enquanto o app estiver na tela; até lá vale o que já se sabia
+async function espia(n = 0) {
+  clearTimeout(esT); if (!n) esH = 0;
+  let t; try { t = await RT.lista(HOME + 'atualiza.txt'); } catch (e) { clearTimeout(esT); if (!document.hidden) esT = setTimeout(procura, Math.min(6e4, 4000 * Math.pow(1.6, n)), n + 1); return; }
+  const m = /^apk \d+ (\d+(?:\.\d+)*)$/m.exec(t); if (!m) return;
+  esH = Date.now();
+  if (valor(m[1]) > valor(versao())) { UP[2] = m[1]; store.set('apk', [m[1], versao()]); novaVersao(); }
 }
 window.lcUpd = t => {
   const r = String(t).split('|'), [st, mb, apk] = r;
   if (st === 'baixando') return; // já tem uma procura andando, e a resposta dela vem
   if (st === 'espera' && upAsk > 1) return NATIVE.update(true); // essa procura começou antes de a pessoa pedir para baixar já
-  if (st === 'erro') upAt = 0; else { UP = r; store.set('apk', apk ? [apk, versao()] : null); } // sem resposta do site vale o que já se sabia
+  if (st !== 'erro') { UP = r; store.set('apk', apk ? [apk, versao()] : null); } // sem resposta do site vale o que já se sabia
   if (upAsk) { upAsk = 0; toast(st === 'pronta' ? 'Atualização pronta.' : apk ? `Saiu a versão ${apk} do app.` : { igual: 'Você já tem a versão mais nova.', espera: `A atualização tem ${mb} MB e espera o Wi-Fi.`, cheio: 'Falta espaço no celular para baixar a atualização.' }[st] || 'Não consegui procurar agora. Confira a internet.'); }
   novaVersao();
 };
@@ -3811,6 +4459,7 @@ function install() { const e = inst; if (!e) return; inst = null; if (dlg.open) 
 // ---------- ações ----------
 const openUrl = u => { const l = document.createElement('a'); l.href = u; l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); };
 const ACT = {
+  guarda: () => guarda(null), lugAqui: t => guarda(+t.dataset.i), lugOk: () => guardaLug($('#lgn').value), lugTroca: () => { const o = S.lug[LG.i], { lat, lon, sub } = LG; LG = null; dlg.close(); poeLugares(S.lug.map(q => q === o ? { name: o.name, lat, lon, sub } : q)); toast(`${o.name}: lugar trocado.`); }, lugMapa: () => { paraGps(); dlg.close(); startPick('lug'); }, lugE, lugNome, lugApaga,
   back, clear: clearQ, gps: useGps, where: askWhere, pick: startPick, pickOk: () => endPick(true), menu, avisoM, temaM, nomeM, testeM, sobre: sobreM, telaIni, install, favs: () => { if (dlg.open) dlg.close(); go('#favoritas'); },
   mais: () => zoomPor(1), menos: () => zoomPor(-1), para: () => goWhere('*'), indica: () => { dlg.close(); sendText('Linha ✓: a linha, o ponto mais perto e a que horas o ônibus passa em Goiânia e região.\n' + HOME); },
   close: () => dlg.close(), table: tableModal, diag,
@@ -3818,42 +4467,47 @@ const ACT = {
   fav: () => { const n = S.L.n; S.fav = S.fav.includes(n) ? S.fav.filter(x => x !== n) : S.fav.concat(n); store.set('fav', S.fav); vLine(S.L, S.d, true); selo(); toast(S.fav.includes(n) ? `Linha ${n} guardada nas favoritas.` : `Linha ${n} tirada das favoritas.`); },
   favp: () => { const id = C.N.S.id[S.i], on = S.favp.includes(id), b = $('#tb [data-act=favp]'); S.favp = on ? S.favp.filter(x => x !== id) : S.favp.concat(id); store.set('favp', S.favp); if (b) { b.setAttribute('aria-pressed', String(!on)); b.setAttribute('aria-label', on ? 'Guardar nas favoritas' : 'Tirar das favoritas'); } toast(on ? 'Ponto tirado das favoritas.' : 'Ponto guardado nas favoritas.'); },
   stops: () => chooseStop(S.L.p[S.d], 0, 'Escolha o ponto', k => { S.lk[S.L.n + S.d] = k; vLine(S.L, S.d); }),
-  destOn: () => chooseStop(S.L.p[S.d], (S.k == null ? 0 : S.k + 1), 'Onde você vai descer?', k => { S.lto[S.L.n + S.d] = k; askK(S.L.p[S.d], k); vLine(S.L, S.d, true); }),
-  goStop: () => { if (S.view === 'stop') { const s = C.stop(S.i); startNav([{ k: 'w', to: s, r: S.walkR }], s.name, { lat: s.lat, lon: s.lon, name: s.name }); return; } const p = S.L.p[S.d], to = S.lto[S.L.n + S.d], b = to != null && to > S.k ? to : null, B = b == null ? null : C.stop(p.st[b]);
+  destOn: () => { const p = S.L.p[S.d], de = S.k == null ? 0 : S.k + 1, key = S.L.n + S.d; chooseStop(p, de, 'Onde você vai descer?', (k, o) => { S.lto[key] = k; S.ldt[key] = o ? lugDest(o) : null; askK(p, k); vLine(S.L, S.d, true); }, descePara(p, de)); },
+  rumo: () => rumo(), vaiA: t => vaiA(S.lug[+t.dataset.i]), shSo: () => { dlg.close(); shareGo(); },
+  goStop: () => { if (S.view === 'stop') { const s = C.stop(S.i); startNav([{ k: 'w', to: s, r: S.walkR }], s.name, { lat: s.lat, lon: s.lon, name: s.name }); return; } const p = S.L.p[S.d], to = S.lto[S.L.n + S.d], b = to != null && to > S.k ? to : null, B = b == null ? null : C.stop(p.st[b]), o = B && S.ldt[S.L.n + S.d];
     const w = { k: 'w', to: C.stop(p.st[S.k]), r: S.my.r }, g = { k: 'b', p, a: S.k, b };
-    guard(g, { go: () => startNav([w, g], B ? B.name : '', B && { lat: B.lat, lon: B.lon, name: B.name }), walk: () => startNav([w], w.to.name, { lat: w.to.lat, lon: w.to.lon, name: w.to.name }), other: () => { if (B) setDest({ lat: B.lat, lon: B.lon, name: 'Ponto ' + B.id, sub: B.name + ', ' + B.sub, term: '', label: '' }, ''); else goWhere(); } }); },
+    guard(g, { go: () => startNav([w, g].concat(o ? { k: 'w', to: o, r: walk(B, o) } : []), o ? o.name : B ? B.name : '', o || (B && { lat: B.lat, lon: B.lon, name: B.name, ponto: 1 })), walk: () => startNav([w], w.to.name, { lat: w.to.lat, lon: w.to.lon, name: w.to.name }), other: () => { if (B) setDest({ lat: B.lat, lon: B.lon, name: 'Ponto ' + B.id, sub: B.name + ', ' + B.sub, term: '', label: '' }, ''); else goWhere(); } }); },
   planStop: () => { const s = C.stop(S.view === 'stop' ? S.i : S.L.p[S.d].st[S.k]); setDest({ lat: s.lat, lon: s.lon, name: 'Ponto ' + s.id, sub: s.name + ', ' + s.sub, term: '', label: '' }, S.view === 'line' ? S.L.n : ''); },
   upNow: () => NATIVE.restart(), upGet: () => upLook(true), upLook: () => upLook(false), upApk: () => openUrl(HOME + 'baixar'), upDepois: () => { store.set('nova', { v: UP[2], ate: Date.now() + 20 * 36e5 }); dlg.close(); }, getApp: () => { location.href = '/baixar'; },
   goWhere, when: whenModal, whenNow: () => setWhen(null), whenOk: () => { const v = $('#wt').value; if (v) { const ms = Date.parse(v + ':00-03:00'); setWhen(ms < Date.now() + 12e4 ? null : ms); } },
   start: () => {
     const D = CP.kind === 'dest' ? S.dest : null, x = CP.r.opts[S.o], g = busLegs(x)[0], at = CP.r.at, go1 = () => startNav(x.I.map(z => Object.assign({}, z)), D ? D.name : '', D && { lat: D.lat, lon: D.lon, name: D.name });
-    if (!at || at - Date.now() < SOON * 6e4) { guard(g, { go: go1, other: CP.r.opts.length > 1 ? () => back() : null }); return; }
+    if (!at || at - Date.now() < SOON * 6e4) { guard(g, { go: go1, other: CP.r.opts.length > 1 ? () => { const e = $('#outros'); if (S.view === 'opt') back(); else if (e) { setSnap('full'); e.scrollIntoView(); } } : null }); return; }
     if (CP.r.closed) { const v = legS(g); if (!v.s.on) { noBus(v, g, {}); return; } }
     GO = { go: () => setWhen(null) };
     modal(CP.r.closed ? 'Agora não tem ônibus até lá' : 'Ainda não está na hora', `<p class="pd">Esta viagem é para sair ${dayName(at)}, às ${clk(at)}. Abra de novo perto dessa hora para começar.</p><div class="bs" style="flex-direction:column"><button class="btn p" type="button" data-act="close">Entendi</button>${S.when ? '<button class="btn" type="button" data-act="goAny">Ver ônibus para sair agora</button>' : ''}</div>`);
   },
   goAny: () => { const o = GO; dlg.close(); if (o && o.go) o.go(); }, goWalk: () => { const o = GO; dlg.close(); if (o && o.walk) o.walk(); }, goOther: () => { const o = GO; dlg.close(); if (o && o.other) o.other(); }, other: () => otherBus(), unboard,
-  walkAll: () => startNav([{ k: 'w', to: { lat: S.dest.lat, lon: S.dest.lon, name: S.dest.name }, r: walk(S.me, S.dest) }], S.dest.name, { lat: S.dest.lat, lon: S.dest.lon, name: S.dest.name }),
+  trocaIda, novato: novatoM, walkAll: () => startNav([{ k: 'w', to: { lat: S.dest.lat, lon: S.dest.lon, name: S.dest.name }, r: walk(S.me, S.dest) }], S.dest.name, { lat: S.dest.lat, lon: S.dest.lon, name: S.dest.name }),
   retry: () => { TM.clear(); NB.at = 0; if (NAV) askLegs(); else if (S.view === 'line') { if (S.k != null) askK(S.L.p[S.d], S.k); } else if (S.view === 'stop') ask(S.i); paintTimes(); },
   olho: () => openUrl('https://www.rmtcgoiania.com.br/olho-no-onibus'),
   traffic: () => { const c = map.getCenter(); openUrl(`https://www.google.com/maps/@?api=1&map_action=map&center=${fix6(c.lat)}%2C${fix6(c.lng)}&zoom=${Math.max(12, Math.min(16, Math.round(map.getZoom())))}&layer=traffic`); },
   recenter: () => { follow = true; NAV.z = ''; navDraw(); fabs(); }, endAsk, endOk: () => { dlg.close(); finish('arrived'); }, endNo: () => { dlg.close(); finish('cancelled'); }, arrived: chegueiPonto, came: chegueiDescer, left: desci, missed: perdi, notin: naoEntrei, medir, medFora: () => medeF(1), medDentro: () => medeF(3), medManda: () => sendText(MED.txt), undo: desfaz, steps: etapasModal, jump: t => pula(+t.dataset.i, t.dataset.ph), fim: () => finish('arrived'), board, swapLine,
   sim: () => { if (NAV.sim) { NAV.sim = NAV.simUser = false; NAV.simp = null; } else { NAV.simUser = true; simOn(); } navPaint(); },
   shNow: t => { dlg.close(); const g = NAV && NAV.I[NAV.i]; sendText(`Tô ${NAV && NAV.phase === 'ride' ? 'no ônibus ' + g.p.L.n : 'aqui'} agora: https://www.google.com/maps/search/?api=1&query=${t.dataset.p.replace(',', '%2C')}`); },
+  confM, confCopia: () => navigator.clipboard.writeText('Linha ✓ conferindo a RMTC ' + JSON.stringify(CNF)).then(() => toast('Números copiados.'), () => toast('O aparelho não deixou copiar.')), confZera: () => { for (const k in CNF) delete CNF[k]; store.set('conf', null); confM(); },
   sendGo: () => { dlg.close(); navigator.share({ text: SEND }).catch(() => { /* fechou */ }); }, sendCopy: () => navigator.clipboard.writeText(SEND).then(() => { dlg.close(); toast('Mensagem copiada. Agora é só colar na conversa.'); }, () => toast('Não consegui copiar. Selecione o texto e copie.')),
-  shStart: shareStart, shSend: shareSend, shCame: t => { dlg.close(); tripNote(null); sendText(t.dataset.t); }, shStop: () => { shareEnd('ended'); toast('Parei de compartilhar.'); navPaint(); }, shName: () => { S.nome = $('#snm').value.trim(); store.set('nome', S.nome); dlg.close(); shareGo(); },
+  shStart: shareStart, shSend: shareSend, shCame: t => { dlg.close(); tripNote(null); sendText(t.dataset.t); }, shStop: () => { shareEnd('ended'); toast('Parei de compartilhar.'); navPaint(); }, shName: () => { S.nome = $('#snm').value.trim(); store.set('nome', S.nome); dlg.close(); shareStart(); },
   test: () => { buzz([300, 120, 300]); if (S.aviso === 'voz') speak('Este é o ponto onde você deve descer.'); toast('Este é o ponto onde você deve descer.'); }
 };
 // fecha a busca sem redesenhar a tela de trás
 const sai = () => { const q = $('#q'); q.value = ''; S.q = ''; S.viaQ = ''; if (!S.pickQ) q.placeholder = PH; q.blur(); };
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-go],[data-k],[data-r],[data-sk],[data-ty],[data-av],[data-rec],[data-term]');
+  const t = e.target.closest('[data-act],[data-go],[data-k],[data-r],[data-sk],[data-ty],[data-av],[data-rec],[data-term],[data-plat],[data-lug],[data-nome],[data-passo],[data-sl]');
   if (!t) { if (e.target === dlg && !dlg.classList.contains('nova')) dlg.close(); return; }
   const D = t.dataset;
   if (D.act) { if (ACT[D.act]) ACT[D.act](t); } else if (D.go) { sai(); go(D.go); }
   else if (D.k) { S.lk[S.L.n + S.d] = +D.k; vLine(S.L, S.d); }
   else if (D.rec) { const o = S.rec[+D.rec], via = S.viaQ; sai(); if (S.pickQ) { S.pickQ = false; setMe(o.lat, o.lon, o.name, 'addr'); } else setDest(o, via); }
+  else if (D.passo) verPasso(+D.passo); else if (D.plat) escolhePlat(D.plat); else if (D.nome) guardaLug(D.nome);
+  else if (D.lug) { const { name, lat, lon, sub } = S.lug[+D.lug], via = S.viaQ; sai(); if (S.pickQ) { S.pickQ = false; setMe(lat, lon, name, 'addr', 15); } else setDest({ lat, lon, name, sub, term: '', label: name, lug: 1 }, via); }
   else if (D.term) { const x = C.N.T.find(q => q.name === D.term); if (x) abreTerm(x); }
+  else if (D.sl) { const y = LUG[+D.sl], f = stopCb; stopCb = null; dlg.close(); if (f && y) f(y.x.k, y.o); }
   else if (D.r) pickRes(RES[+D.r]); else if (D.sk) { const f = stopCb; stopCb = null; dlg.close(); if (f) f(+D.sk); }
   else if (D.ty != null) { S.ty = D.ty; vLines(); }
   else if (D.av) { if (D.av === 'vib') { S.vib = !S.vib; store.set('vib', S.vib); } else { S.aviso = D.av; store.set('aviso', S.aviso); if (D.av === 'voz') speak('Aviso com voz ligado.'); } if (NAV) navPaint(); }
@@ -3886,7 +4540,7 @@ $('#top').addEventListener('submit', e => { e.preventDefault(); clearTimeout(qT)
 }
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { gpsRefresh(); procura(); if (NAV) { keepAwake(true); navDraw(); navPaint(); } } });
-window.addEventListener('online', () => { upAt = 0; procura(); }); // abriu sem internet e ela voltou
+window.addEventListener('online', () => procura()); // abriu sem internet e ela voltou
 window.addEventListener('resize', () => { setSnap(snap); if (map) map.invalidateSize(); });
 window.lcBack = () => { if (dlg.open && !dlg.classList.contains('nova')) { dlg.close(); return true; } if (dlg.open) { if (NATIVE) try { NATIVE.exit(); } catch (e) { /* ok */ } return false; } if (S.pickFor || document.body.classList.contains('busca')) { if (S.pickFor) endPick(); else clearQ(); return true; } if (NAV) { endAsk(true); return true; } if (cur) { back(); return true; } if (NATIVE) try { NATIVE.exit(); } catch (e) { /* ok */ } return false; };
 const themed = () => { barras(); if (!base) return; base.theme(isDark() ? 'dark' : 'light'); if (NAV) navMap(); else if (S.view === 'line') vLine(S.L, S.d, true); else if (S.view === 'home') vHome(true); else drawDots(); };
@@ -3900,10 +4554,10 @@ function beat() {
   tk++; if (MED) medeTick(Date.now());
   if (NAV) { navTick(); if (S.share) publish(false); if (NAV && Date.now() - bt > 24e3) { bt = Date.now(); askLegs(); trackBus(); } return; }
   if (document.hidden || S.pickFor || document.body.classList.contains('busca')) return;
-  if (S.view === 'home') { if (CASA && tk % 25 === 0) ask(CASA.i); if (tk % 10 === 0) paintTimes(); }
+  if (S.view === 'home') { if (CASA && tk % 25 === 0) ask(CASA.i); if (tk % 10 === 0) paintTimes(); if (tk % 60 === 0) gpsRefresh(); }
   else if (S.view === 'line') { if (tk % 25 === 0 && !S.far) { const p = S.L.p[S.d], to = S.lto[S.L.n + S.d]; if (S.k != null) askK(p, S.k); if (to != null) askK(p, to); } if (tk % 25 === 0 && S.far && PLL) PLL.r.opts.forEach(askFirst); if (tk % 10 === 0) { paintTimes(); trackBus(); } }
   else if (S.view === 'stop') { if (tk % 25 === 0) ask(S.i); if (tk % 10 === 0) stopTimesPaint(); }
-  else if (S.view === 'plan' && PL && !PL.r.at && tk % 30 === 0) { PL.r.opts.forEach(askFirst); planPaint(); }
+  else if (S.view === 'plan' && PL && !PL.r.at && tk % 30 === 0) { PL.r.opts.forEach(askFirst); if (PL.r.opts.length) busLegs(principal(PL).x).slice(1).forEach(g => askK(g.p, g.a)); planPaint(); }
   else if (S.view === 'opt' && CP && !CP.r.at && tk % 25 === 0) { busLegs(CP.r.opts[S.o]).forEach(g => { askK(g.p, g.a); if (g.b != null) askK(g.p, g.b); }); optPaint(); }
 }
 setInterval(beat, 1000);
@@ -3912,7 +4566,9 @@ setInterval(beat, 1000);
 const js = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.appendChild(s); });
 let estP = null, estBad = 0;
 const AGAIN = SITE ? 'Confira a internet e recarregue a página.' : 'Feche e abra o app de novo.';
-function loadEst() { if (!estP) estP = js(SITE ? SITE.est : 'estab.js').then(() => { const E = window.LCEST; window.LCEST = null; return C.setEstSlow(E); }).then(() => { if (S.q) onQ(); }).catch(() => { estP = null; if (SITE && S.q) { estBad = Date.now(); onQ(); } }); return estP; }
+function loadEst() { if (!estP) estP = js(SITE ? SITE.est : 'estab.js').then(() => { const E = window.LCEST; window.LCEST = null; return C.setEstSlow(E); }).then(rebusca).catch(() => { estP = null; if (SITE) { estBad = Date.now(); rebusca(); } }); return estP; }
+// chegou uma lista de lugares: a busca que estiver aberta conta com ela
+const rebusca = () => { if (S.q) onQ(); if (dlg.open && chP) chP(); };
 (async () => {
   C.load(window.LCREDE); window.LCREDE = null;
   TEMAS(); barras(); setSnap('peek', true);
@@ -3930,7 +4586,7 @@ function loadEst() { if (!estP) estP = js(SITE ? SITE.est : 'estab.js').then(() 
     if (!restoreNav()) { if (S.share) shareEnd('ended'); if (!document.body.classList.contains('busca') && !S.pickFor) { if (S.view === 'home') vHome(true); else route(); } }
   } catch (e) { toast('O mapa de ruas não carregou. ' + AGAIN); }
   upVolta();
-  try { await js(SITE ? SITE.lug : 'lugares.js'); C.setPlaces(window.LCLUG); window.LCLUG = null; if (S.q) onQ(); } catch (e) { toast('A lista de setores e ruas não carregou. ' + AGAIN); }
+  try { await js(SITE ? SITE.lug : 'lugares.js'); C.setPlaces(window.LCLUG); window.LCLUG = null; rebusca(); } catch (e) { toast('A lista de setores e ruas não carregou. ' + AGAIN); }
   if (!SITE) setTimeout(loadEst, 1500);
   gpsRefresh(); sendEnd(0);
   try { if (window.claude && window.claude.use) tts = await window.claude.use('tts'); } catch (e) { tts = null; }
