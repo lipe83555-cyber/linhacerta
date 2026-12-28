@@ -2022,7 +2022,7 @@ async function publish(topic, text, own, base) {
   throw fail(code ? 'o servidor respondeu ' + code : 'sem conexão', code);
 }
 
-const LCRT = { stopTimes, parseTimes, stopUrl, whereBus, publish, canPublish };
+const LCRT = { http, stopTimes, parseTimes, stopUrl, whereBus, publish, canPublish };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCRT; else root.LCRT = LCRT;
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
@@ -3746,7 +3746,7 @@ const TEMA = { '': 'Igual ao do celular', light: 'Claro', dark: 'Escuro' };
 function menu() {
   const m = (act, i, a, b) => `<button class="row" type="button" data-act="${act}">${ic(i)}<span class="t"><span class="nm">${a}</span>${b ? `<span class="s">${b}</span>` : ''}</span></button>`, ver = versao();
   dlg.className = 'gav';
-  dlg.innerHTML = `<div class="mrc"><i>${ic('logo')}</i>${NOME}</div>${UP[0] === 'pronta' ? m('upNow', 'down', 'Atualização pronta', 'Toque para usar agora') : UP[0] === 'espera' ? m('upGet', 'down', `Atualização de ${esc(UP[1])} MB`, 'Baixa sozinha no Wi-Fi. Toque para baixar agora') : ''}${m('favs', 'star', 'Favoritas')}${m('avisoM', 'sino', 'Aviso de descer', S.aviso === 'voz' ? 'Escrito e com voz' : 'Escrito')}${m('temaM', 'gear', 'Cores do app', TEMA[store.get('tema', '') || ''])}${m('nomeM', 'share', 'Seu nome no link', S.nome ? esc(S.nome) : 'Sem nome')}${SN && NATIVE && NATIVE.sinais && !NAV ? m('testeM', 'bus', 'Teste no terminal', 'Entrar com o ônibus parado') : ''}<hr>${ver ? m('upLook', 'down', 'Procurar atualização', 'Versão ' + esc(ver)) : SITE && ANDROID ? m('getApp', 'down', 'Baixar o app para Android') : canInstall() ? m('telaIni', 'down', 'Deixar na tela inicial') : ''}${m('indica', 'out', 'Mandar o app para alguém')}${m('sobre', 'info', 'Sobre o app e os dados')}`;
+  dlg.innerHTML = `<div class="mrc"><i>${ic('logo')}</i>${NOME}</div>${UP[0] === 'pronta' ? m('upNow', 'down', 'Atualização pronta', 'Toque para usar agora') : UP[0] === 'espera' ? m('upGet', 'down', `Atualização de ${esc(UP[1])} MB`, 'Baixa sozinha no Wi-Fi. Toque para baixar agora') : ''}${m('favs', 'star', 'Favoritas')}${m('avisoM', 'sino', 'Aviso de descer', S.aviso === 'voz' ? 'Escrito e com voz' : 'Escrito')}${m('temaM', 'gear', 'Cores do app', TEMA[store.get('tema', '') || ''])}${m('nomeM', 'share', 'Seu nome no link', S.nome ? esc(S.nome) : 'Sem nome')}${SN && NATIVE && NATIVE.sinais && !NAV ? m('testeM', 'bus', 'Teste no terminal', 'Entrar com o ônibus parado') : ''}<hr>${ver ? m('upLook', 'down', 'Procurar atualização', `Versão ${esc(ver)}${esH ? `, última procura às ${clk(esH)}` : ''}`) : SITE && ANDROID ? m('getApp', 'down', 'Baixar o app para Android') : canInstall() ? m('telaIni', 'down', 'Deixar na tela inicial') : ''}${m('indica', 'out', 'Mandar o app para alguém')}${m('sobre', 'info', 'Sobre o app e os dados')}`;
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 const opcao = (n, v, c, t) => `<label class="opt"><span>${t}</span><input type="radio" name="${n}" value="${v}"${c ? ' checked' : ''}></label>`;
@@ -3761,16 +3761,28 @@ const barras = () => { if (NATIVE && NATIVE.barra) try { NATIVE.barra(isDark() ?
 async function diag() { const e = $('#dg'); if (!e) return; e.innerHTML = '<p class="pd sm">Testando…</p>'; let h; try { const v = await RT.stopTimes('30212', true); h = `<p class="pd sm ok">Funcionou: a RMTC mandou ${v.rows.length} ${v.rows.length === 1 ? 'previsão' : 'previsões'} para o ponto 30212, no Terminal Cruzeiro.</p>`; } catch (x) { h = `<p class="pd sm bad">Não funcionou: ${esc(x.message)}.</p>`; } if ($('#dg')) $('#dg').innerHTML = h; }
 
 // ---------- atualização do app do celular ----------
-// a parte nativa procura, baixa e confere (Updater.java); aqui só aparece o aviso. situação|MB|versão nova do APK.
-// Sozinha ela procura no máximo de hora em hora, e de 6 em 6 horas se o app só voltou para a tela: por isso a tela pede também, toda vez que abre ou volta
-let UP = ['', '', ''], upAsk = 0, upAt = 0, montado = false; // upAsk: a pessoa pediu (1 procurar, 2 baixar já). montado: o mapa já foi lido e a viagem que estava aberta voltou
+// a parte nativa procura, baixa e confere (Updater.java) e responde aqui: situação|MB|versão nova do APK.
+// Sozinha ela procura no máximo de hora em hora, e de 6 em 6 horas se o app só voltou para a tela: por isso a tela pede também, toda vez que a pessoa
+// entra no app, sem espera nenhuma entre uma procura e outra.
+// E só responde depois de baixar todas as telas novas. Em internet ruim a pessoa fecha o app antes disso, então o app novo para instalar quem descobre é a
+// própria tela, lendo o começo da lista do site (espia)
+let UP = ['', '', ''], upAsk = 0, esT = 0, esH = 0, montado = false; // upAsk: a pessoa pediu (1 procurar, 2 baixar já). esH: hora em que o site respondeu desta vez, que o menu mostra. montado: o mapa já foi lido e a viagem que estava aberta voltou
 const versao = () => NATIVE && NATIVE.version ? NATIVE.version().split(' ')[0] : '';
-const procura = () => { if (NATIVE && !NAV && Date.now() - upAt > 12e4) { upAt = Date.now(); NATIVE.update(false); } };
+const procura = (n = 0) => { if (!NATIVE) return; if (!NAV) NATIVE.update(false); espia(n); }; // na viagem só lê a lista: baixar telas novas fica para depois dela
+const valor = v => v.split('.').reduce((s, n, i) => s + n / 1e3 ** i, 0); // para comparar versões: a 1.10 vem depois da 1.9
+// n: quantas vezes seguidas já falhou. Sem internet na hora de entrar, tenta de novo enquanto o app estiver na tela; até lá vale o que já se sabia
+async function espia(n = 0) {
+  clearTimeout(esT); if (!n) esH = 0;
+  let t; try { t = (await RT.http(HOME + 'atualiza.txt')).t; } catch (e) { clearTimeout(esT); if (!document.hidden) esT = setTimeout(procura, Math.min(6e4, 4000 * Math.pow(1.6, n)), n + 1); return; }
+  const m = /^apk \d+ (\d+(?:\.\d+)*)$/m.exec(t); if (!m) return;
+  esH = Date.now();
+  if (valor(m[1]) > valor(versao())) { UP[2] = m[1]; store.set('apk', [m[1], versao()]); novaVersao(); }
+}
 window.lcUpd = t => {
   const r = String(t).split('|'), [st, mb, apk] = r;
   if (st === 'baixando') return; // já tem uma procura andando, e a resposta dela vem
   if (st === 'espera' && upAsk > 1) return NATIVE.update(true); // essa procura começou antes de a pessoa pedir para baixar já
-  if (st === 'erro') upAt = 0; else { UP = r; store.set('apk', apk ? [apk, versao()] : null); } // sem resposta do site vale o que já se sabia
+  if (st !== 'erro') { UP = r; store.set('apk', apk ? [apk, versao()] : null); } // sem resposta do site vale o que já se sabia
   if (upAsk) { upAsk = 0; toast(st === 'pronta' ? 'Atualização pronta.' : apk ? `Saiu a versão ${apk} do app.` : { igual: 'Você já tem a versão mais nova.', espera: `A atualização tem ${mb} MB e espera o Wi-Fi.`, cheio: 'Falta espaço no celular para baixar a atualização.' }[st] || 'Não consegui procurar agora. Confira a internet.'); }
   novaVersao();
 };
@@ -3778,19 +3790,16 @@ window.lcUpd = t => {
 // Nunca no meio de uma viagem ou de uma busca, nem sem internet. As telas não passam por aqui: elas se atualizam sozinhas
 const livre = () => montado && !NAV && !$('#ab') && !dlg.open && !document.hidden && !document.body.classList.contains('busca') && !S.pickFor && navigator.onLine !== false;
 let nvT = 0;
-async function novaVersao() {
+function novaVersao() {
   clearTimeout(nvT); const v = UP[2], n = store.get('nova', null); if (!v || !NATIVE || (n && n.v === v && Date.now() < n.ate)) return;
   if (!livre()) { nvT = setTimeout(novaVersao, $('#ab') ? 300 : 20000); return; }
-  let txt = ''; // o que mudou, em uma frase, vem do site
-  try { const q = await Promise.race([fetch(HOME + 'link.json', { cache: 'no-store', credentials: 'omit' }).then(x => x.json()), new Promise(ok => setTimeout(() => ok({}), 4000))]); if (q.nova && q.nova.nome === v) txt = String(q.nova.texto || '').slice(0, 160); } catch (e) { /* sem a frase, vale a comum */ }
-  if (!livre()) return novaVersao();
-  dlg.className = 'nova'; dlg.innerHTML = `<div class="mrc">${ic('logo')}</div><h2>Atualize o Linha ✓</h2><p>${esc(txt || `A versão ${v} está pronta para instalar por cima desta.`)}</p><button class="btn p" type="button" data-act="upApk">Atualizar agora</button><button class="btn l" type="button" data-act="upDepois">Me lembre mais tarde</button>`;
+  dlg.className = 'nova'; dlg.innerHTML = `<div class="mrc">${ic('logo')}</div><h2>Atualize o Linha ✓</h2><p>A versão ${esc(v)} está pronta para instalar por cima desta.</p><button class="btn p" type="button" data-act="upApk">Atualizar agora</button><button class="btn l" type="button" data-act="upDepois">Me lembre mais tarde</button>`;
   dlg.showModal(); dlg.focus(); // o foco no cartão, e não no botão, que abriria com o contorno azul
 }
 dlg.addEventListener('cancel', e => { if (dlg.classList.contains('nova')) e.preventDefault(); });
 // o aviso que ficou sem resposta volta na abertura seguinte, antes mesmo de procurar. Depois de instalar, a versão muda e ele não vale mais
 const upVolta = () => { const a = store.get('apk', null); montado = true; if (a && a[1] === versao()) UP[2] = a[0]; novaVersao(); };
-const upLook = free => { upAsk = free ? 2 : 1; if (!free) store.set('nova', null); if (dlg.open) dlg.close(); toast(free ? 'Baixando a atualização…' : 'Procurando atualização…'); NATIVE.update(!!free); };
+const upLook = free => { upAsk = free ? 2 : 1; if (!free) store.set('nova', null); if (dlg.open) dlg.close(); toast(free ? 'Baixando a atualização…' : 'Procurando atualização…'); NATIVE.update(!!free); if (!free) espia(); };
 
 // ---------- site na tela do celular ----------
 let inst = null; // convite do navegador para instalar
@@ -3881,6 +3890,7 @@ $('#top').addEventListener('submit', e => { e.preventDefault(); clearTimeout(qT)
 }
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { gpsRefresh(); procura(); if (NAV) { keepAwake(true); navDraw(); navPaint(); } } });
+window.addEventListener('online', () => procura()); // abriu sem internet e ela voltou
 window.addEventListener('resize', () => { setSnap(snap); if (map) map.invalidateSize(); });
 window.lcBack = () => { if (dlg.open && !dlg.classList.contains('nova')) { dlg.close(); return true; } if (dlg.open) { if (NATIVE) try { NATIVE.exit(); } catch (e) { /* ok */ } return false; } if (S.pickFor || document.body.classList.contains('busca')) { if (S.pickFor) endPick(); else clearQ(); return true; } if (NAV) { endAsk(true); return true; } if (cur) { back(); return true; } if (NATIVE) try { NATIVE.exit(); } catch (e) { /* ok */ } return false; };
 const themed = () => { barras(); if (!base) return; base.theme(isDark() ? 'dark' : 'light'); if (NAV) navMap(); else if (S.view === 'line') vLine(S.L, S.d, true); else if (S.view === 'home') vHome(true); else drawDots(); };
