@@ -3,7 +3,7 @@
    Os dados (window.LCCHAO) saem de chao.js. O app em si (mapa, previsão, guia) fica em /app. */
 (() => {
 'use strict';
-const FILES = ["rede.3c74958052.js", "app.66ea8c9a3b.js", "estilo.e1ce65e76d.css", "maplibre-gl.c3d5cc52aa.js"]; // arquivos do app para adiantar: tools/build_site.py põe os nomes
+const FILES = ["rede.3c74958052.js", "app.70163182be.js", "estilo.e1ce65e76d.css", "maplibre-gl.c3d5cc52aa.js"]; // arquivos do app para adiantar: tools/build_site.py põe os nomes
 // link de viagem no formato antigo (até o app 1.4) aponta para a raiz do site
 if (/^#lc[a-z2-7]{24}\./.test(location.hash)) location.replace('/viagem' + location.hash);
 

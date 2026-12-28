@@ -1688,6 +1688,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LCE; else 
    O app e a página do link montam a lista com este mesmo código e os mesmos dados: os dois lados dizem sempre a mesma coisa.
 
    x, a mensagem da viagem (app.js, snapShare):
+     nm: o nome que ela quis mostrar · ds: 'm' se ela escolheu o desenho da mulher (sem isso, o do homem)
      st: walk, wait, ride ou off · i: parte de agora · L: partes, ['w', até onde] ou ['b', linha, cor, letreiro, onde entra, onde desce, outras linhas]
      H: o que aconteceu, [código, segundos, linha, lugar, 1 se só dá para dizer que saiu nele] · P: hora de entrar e de sair de cada parte, a partir da de agora, em minutos
      velho: o celular parou de mandar (só na página do link): em vez de "agora", a hora da última notícia
@@ -1848,40 +1849,82 @@ if (NODE && module.exports) module.exports = LCK; else root.LCK = LCK;
 ;
 /* Linha ✓ — o desenho da pessoa que anda a pé no mapa, no app e na página da viagem. Os pés ficam no lugar exato; ela olha para o lado
    aonde vai e só mexe as pernas quando está andando. O traço branco em volta separa o desenho das ruas.
-   html(): o desenho · olha(rumo, antes): para que lado ele vira · poe(el, { hd, anda }): acerta um desenho que já está na tela */
+   São dois desenhos, com as mesmas pernas e braços: 'h', o homem, e 'm', a mulher. A própria pessoa escolhe, e quem não escolheu fica com o primeiro.
+   html(quem): o desenho · qual(v): 'm' ou 'h', de qualquer coisa que venha na mensagem do link · de(el): de quem é o desenho que já está na tela
+   olha(rumo, antes): para que lado ele vira · poe(el, { hd, anda }): acerta um desenho que já está na tela */
 (function (root) {
 'use strict';
-const QUADRIL = [17.5, 31], OMBRO = [17.4, 19.6];
+const QUADRIL = [17.5, 31], OMBRO = [17.4, 19.6], NUCA = [15, 6];
+const FRANJA = 'M13 9.9C12.3 5.6 15 2.6 18.9 2.6c2.9 0 5 1.6 5.4 4-1.8.9-4.2 1-6.6.6-.2 1.7-1.1 3.2-2.3 4.3-1.4-.1-2.2-.6-2.4-1.6z';
+// dela: o cabelo comprido, que cai por cima da mochila e balança, e a blusa com cintura
+const SOLTO = 'M13 9.4C12.4 4.8 15.1 2.6 18.9 2.6c-1.5 2.5-2 5.2-1.9 8.1.1 3.9-.6 7.4-2.6 10.6-1.9.8-4.2.5-5.4-.7 2.6-2.8 3.8-6.4 4-11.2z';
+const BLUSA = 'M17.3 16c2.8 0 4.7 1.6 4.8 4.3 0 1.9-.6 3.3-.6 5 0 1.8.9 3 .9 4.6 0 1.8-1.6 2.5-5.1 2.5s-5.1-.7-5.1-2.5c0-1.6.9-2.8.9-4.6 0-1.7-.6-3.1-.6-5 .1-2.7 2-4.3 4.8-4.3z';
 // uma perna ou um braço: duas partes, uma presa na outra, para dobrar no joelho e no cotovelo
 const membro = (c, [x, y], a, b, l1, l2, w, p) => `<g class="${c}1"><path d="M${x} ${y}v${a}" stroke="${l1}" stroke-width="${w}"/><g class="${c}2"><path d="M${x} ${y + a}v${b}" stroke="${l2}" stroke-width="${w * .92}"/>${p || ''}</g></g>`;
-function corpo(casca) { // casca: a volta branca, com as mesmas peças mais grossas
-  const k = casca ? 2.6 : 0, c = v => casca ? '#fff' : v, pe = `<path d="M17.1 48.3h3.6" stroke="${c('#141b2a')}" stroke-width="${3.4 + k}"/>`;
+function corpo(ela, casca) { // casca: a volta branca, com as mesmas peças mais grossas
+  const k = casca ? 2.6 : 0, c = v => casca ? '#fff' : v, peca = (d, v) => `<path d="${d}" fill="${c(v)}"${casca ? ` stroke="#fff" stroke-width="${k}"` : ''}/>`, pe = `<path d="M17.1 48.3h3.6" stroke="${c('#141b2a')}" stroke-width="${3.4 + k}"/>`;
   const perna = (n, v) => membro(n, QUADRIL, 8.6, 7.6, c(v), c(v), 4.5 + k, pe), braco = (n, m, p) => membro(n, OMBRO, 6.2, 5.6, c(m), c(p), 3.5 + k);
-  return braco('lb', '#a83a05', '#a8714d') + perna('lp', '#17213a') + `<g class="lc"><rect x="${8.6 - k / 2}" y="${17.4 - k / 2}" width="${6.4 + k}" height="${11.4 + k}" rx="${2.8 + k / 2}" fill="${c('#25324b')}"/><rect x="${12.4 - k / 2}" y="${15.8 - k / 2}" width="${9.8 + k}" height="${16.6 + k}" rx="${4.4 + k / 2}" fill="${c('#cf4908')}"/><circle cx="18.6" cy="9" r="${5.6 + k / 2}" fill="${c('#c08a63')}"/>${casca ? '' : '<path d="M13 9.9C12.3 5.6 15 2.6 18.9 2.6c2.9 0 5 1.6 5.4 4-1.8.9-4.2 1-6.6.6-.2 1.7-1.1 3.2-2.3 4.3-1.4-.1-2.2-.6-2.4-1.6z" fill="#2a1c16"/>'}</g>` + perna('rp', '#25324b') + braco('rb', '#e2590f', '#c08a63');
+  const tronco = ela ? peca(BLUSA, '#cf4908') : `<rect x="${12.4 - k / 2}" y="${15.8 - k / 2}" width="${9.8 + k}" height="${16.6 + k}" rx="${4.4 + k / 2}" fill="${c('#cf4908')}"/>`;
+  return braco('lb', '#a83a05', '#a8714d') + perna('lp', '#17213a') + `<g class="lc"><rect x="${8.6 - k / 2}" y="${17.4 - k / 2}" width="${6.4 + k}" height="${11.4 + k}" rx="${2.8 + k / 2}" fill="${c('#25324b')}"/>${tronco}<circle cx="18.6" cy="9" r="${5.6 + k / 2}" fill="${c('#c08a63')}"/>${ela ? `<g class="cb1">${peca(SOLTO, '#2a1c16')}</g>` : ''}${casca && !ela ? '' : peca(FRANJA, '#2a1c16')}</g>` + perna('rp', '#25324b') + braco('rb', '#e2590f', '#c08a63');
 }
-const SVG = `<svg viewBox="0 0 36 52" aria-hidden="true"><ellipse cx="18" cy="49.8" rx="10" ry="2.1" fill="#101830" opacity=".28"/><g class="co" fill="none" stroke-linecap="round" stroke-linejoin="round">${corpo(true)}${corpo(false)}</g></svg>`;
+const desenho = q => `<div class="pes${q === 'm' ? ' ela' : ''}"><svg viewBox="0 0 36 52" aria-hidden="true"><ellipse cx="18" cy="49.8" rx="10" ry="2.1" fill="#101830" opacity=".28"/><g class="co" fill="none" stroke-linecap="round" stroke-linejoin="round">${corpo(q === 'm', true)}${corpo(q === 'm', false)}</g></svg></div>`;
+const PRONTO = { h: desenho('h'), m: desenho('m') };
 
 const sen = u => Math.sin(6.28318 * u), cosn = u => Math.cos(6.28318 * u);
 const passo = (n, f, un) => `@keyframes ${n}{${Array.from({ length: 13 }, (_, i) => `${(i / 12 * 100).toFixed(1)}%{transform:${un || 'rotate'}(${f(i / 12).toFixed(1)}${un ? 'px' : 'deg'})}`).join('')}}`;
-const CSS = passo('lcx', u => -2 - 23 * cosn(u)) + passo('lcj', u => 5 + 42 * Math.max(0, -sen(u)) + 5 * Math.max(0, sen(u))) + passo('lco', u => 21 * cosn(u)) + passo('lct', u => -20 - 9 * Math.max(0, -cosn(u))) + passo('lcs', u => -.45 * (1 - cosn(2 * u)), 'translateY')
+const CSS = passo('lcx', u => -2 - 23 * cosn(u)) + passo('lcj', u => 5 + 42 * Math.max(0, -sen(u)) + 5 * Math.max(0, sen(u))) + passo('lco', u => 21 * cosn(u)) + passo('lct', u => -20 - 9 * Math.max(0, -cosn(u))) + passo('lcs', u => -.45 * (1 - cosn(2 * u)), 'translateY') + passo('lcc', u => 1.5 + 3 * sen(u * 2))
   + `.pes{position:relative;width:36px;height:52px}.pes svg{display:block;width:100%;height:100%;overflow:visible}.pes.esq svg{transform:scaleX(-1)}
 .pes g{animation-duration:1s;animation-iteration-count:infinite;animation-timing-function:linear}
-.pes .rp1,.pes .lp1{transform-origin:${QUADRIL[0]}px ${QUADRIL[1]}px}.pes .rp2,.pes .lp2{transform-origin:${QUADRIL[0]}px ${QUADRIL[1] + 8.6}px}.pes .rb1,.pes .lb1{transform-origin:${OMBRO[0]}px ${OMBRO[1]}px}.pes .rb2,.pes .lb2{transform-origin:${OMBRO[0]}px ${OMBRO[1] + 6.2}px}
+.pes .rp1,.pes .lp1{transform-origin:${QUADRIL[0]}px ${QUADRIL[1]}px}.pes .rp2,.pes .lp2{transform-origin:${QUADRIL[0]}px ${QUADRIL[1] + 8.6}px}.pes .rb1,.pes .lb1{transform-origin:${OMBRO[0]}px ${OMBRO[1]}px}.pes .rb2,.pes .lb2{transform-origin:${OMBRO[0]}px ${OMBRO[1] + 6.2}px}.pes .cb1{transform-origin:${NUCA[0]}px ${NUCA[1]}px}
 .pes .rp1{transform:rotate(-4deg)}.pes .lp1{transform:rotate(6deg)}.pes .rb1{transform:rotate(4deg)}.pes .lb1{transform:rotate(-6deg)}.pes .rb2,.pes .lb2{transform:rotate(-14deg)}
-.pes.anda .rp1,.pes.anda .lp1{animation-name:lcx}.pes.anda .rp2,.pes.anda .lp2{animation-name:lcj}.pes.anda .rb1,.pes.anda .lb1{animation-name:lco}.pes.anda .rb2,.pes.anda .lb2{animation-name:lct}.pes.anda .co{animation-name:lcs}
+.pes.anda .rp1,.pes.anda .lp1{animation-name:lcx}.pes.anda .rp2,.pes.anda .lp2{animation-name:lcj}.pes.anda .rb1,.pes.anda .lb1{animation-name:lco}.pes.anda .rb2,.pes.anda .lb2{animation-name:lct}.pes.anda .co{animation-name:lcs}.pes.anda .cb1{animation-name:lcc}
 .pes .lp1,.pes .lp2,.pes .lb1,.pes .lb2{animation-delay:-.5s}
 @media (prefers-reduced-motion:reduce){.pes g{animation:none!important}.pes.anda .rp1{transform:rotate(-24deg)}.pes.anda .lp1{transform:rotate(18deg)}.pes.anda .lp2{transform:rotate(16deg)}.pes.anda .rb1{transform:rotate(20deg)}.pes.anda .lb1{transform:rotate(-20deg)}}`;
 
 // rumo em graus (0 norte, 90 leste). Indo quase reto para cima ou para baixo, continua virada para o lado de antes
 function olha(hd, antes) { if (hd == null) return antes || 'dir'; const x = Math.sin(hd * Math.PI / 180); return x > .17 ? 'dir' : x < -.17 ? 'esq' : antes || 'dir'; }
-const html = () => `<div class="pes">${SVG}</div>`;
+const qual = v => v === 'm' ? 'm' : 'h', html = q => PRONTO[qual(q)], de = el => !el ? null : el.classList.contains('ela') ? 'm' : 'h';
 function poe(el, o) {
   if (!el) return; const l = olha(o.hd, el.classList.contains('esq') ? 'esq' : 'dir');
   el.classList.toggle('esq', l === 'esq'); el.classList.toggle('anda', !!o.anda);
 }
-const LCPE = { html, olha, poe, CSS, TAM: [36, 52], PE: [18, 50] };
+const LCPE = { html, qual, de, olha, poe, CSS, TAM: [36, 52], PE: [18, 50] };
 if (typeof module !== 'undefined' && module.exports) module.exports = LCPE;
 else { root.LCPE = LCPE; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
+})(typeof window !== 'undefined' ? window : globalThis);
+;
+/* Linha ✓ — o que mudou no app, e o recado de atualização da tela inicial do app do celular. Não toca na tela nem na rede.
+   L: as novidades, da mais nova para a mais velha: [número, o que a pessoa vê]. Vai publicar telas novas? Escreva aqui o que mudou, com o número
+   seguinte: é ele que vai na lista do site (a linha "novo", em tools/build_www.py) e que faz o app avisar. Sem número novo, tools/publicar_site.py não publica.
+   desde(n): o que saiu depois da novidade n · recado(o): o que a faixa da tela inicial diz agora, ou null */
+(function (root) {
+'use strict';
+const L = [
+  [7, 'O app avisa na tela inicial quando tem atualização, e conta o que mudou.'],
+  [6, 'No mapa e no link, você escolhe se aparece como homem ou como mulher.'],
+  [5, 'Depois de descer do ônibus, o app e o link seguem com você a pé até chegar.'],
+  [4, 'Diga para onde vai: o app destaca o ponto certo e ensina o caminho em passos.'],
+  [3, 'Dentro do terminal, o app usa as suas linhas para achar a plataforma, e na dúvida pergunta.'],
+  [2, 'Guarde casa, trabalho e outros lugares. Eles aparecem primeiro quando você diz para onde vai.'],
+  [1, 'A tela da linha diz há quanto tempo passou o último ônibus.']
+];
+const MEU = L[0][0]; // a novidade mais nova destas telas
+const desde = n => L.filter(x => x[0] > n).slice(0, 6).map(x => x[1]);
+/* st, mb, apk: a última resposta da parte nativa (Updater.java): igual, pronta, espera ou cheio · site: o número da lista do site, 0 se ainda não se leu
+   falhou: a internet caiu no meio · baixando: a pessoa pediu para baixar já · visto: a última novidade que ela viu
+   t: o recado · s: o detalhe · b, act: o botão. App novo para instalar (apk) quem avisa é o cartão grande */
+function recado(o) {
+  if (!o.apk) {
+    if (o.st === 'pronta') return { t: 'Atualização pronta', s: 'Sem instalar nada.', b: 'Usar agora', act: 'upNow' };
+    if (o.st === 'espera') return Object.assign({ t: `Atualização de ${o.mb} MB` }, o.baixando ? { s: 'Baixando…' } : { s: 'Baixa sozinha no Wi-Fi.', b: 'Baixar agora', act: 'upGet' });
+    if (o.st === 'cheio') return { t: 'Falta espaço para atualizar', s: 'Libere espaço no celular e abra o app de novo.' };
+    if (o.site > MEU && o.st !== 'igual') return { t: 'Saiu uma atualização', s: o.falhou ? 'A internet falhou. Já tento de novo.' : 'Baixando…' };
+  }
+  const n = desde(o.visto).length;
+  return n ? { t: 'App atualizado', s: n === 1 ? '1 novidade' : `${n} novidades`, b: 'O que mudou', act: 'mudou' } : null;
+}
+const LCNOV = { L, MEU, desde, recado };
+if (typeof module !== 'undefined' && module.exports) module.exports = LCNOV; else root.LCNOV = LCNOV;
 })(typeof window !== 'undefined' ? window : globalThis);
 ;
 /* Linha ✓ — mapa de ruas desenhado no próprio aparelho (dados do OpenStreetMap guardados no app):
@@ -2475,7 +2518,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LCP; else 
    A rede (linhas, pontos, ruas, lugares) vem de net.js e funciona sem internet; o tempo real vem de rt.js. */
 (() => {
 'use strict';
-const G = window.LCG, C = window.LCN, RT = window.LCRT, E = window.LCE, D = window.LCD, PV = window.LCPV, CM = window.LCK;
+const G = window.LCG, C = window.LCN, RT = window.LCRT, E = window.LCE, D = window.LCD, PV = window.LCPV, CM = window.LCK, PE = window.LCPE, NV = window.LCNOV;
 // o mapa vem da placa de vídeo (mapa.gl.js) ou, onde não dá, do Leaflet com base.js. Os comandos são os mesmos
 const GLM = !!(window.LCGL && window.LCGL.ok()), L = GLM ? window.LCGL.L : window.L;
 const $ = (s, r) => (r || document).querySelector(s);
@@ -2498,7 +2541,7 @@ const TY = { e: ['Eixo', '#25324b', '#8fa6d8', '#4d6499'], a: ['Alimentadora', '
 const col = L => TY[L.ty][1], colM = L => TY[L.ty][isDark() ? 2 : 1]; // placa e traço no mapa
 const LD = !!(window.CSS && CSS.supports && CSS.supports('color', 'light-dark(#000,#fff)')), colP = L => LD && TY[L.ty][3] ? `light-dark(${TY[L.ty][1]},${TY[L.ty][3]})` : TY[L.ty][1];
 const FLAG = window.LCH.FLAG;
-const S = { view: 'home', me: store.get('me', null), dest: store.get('dest', null), q: '', aviso: store.get('aviso', 'txt'), vib: store.get('vib', true), fav: store.get('fav', []), favp: store.get('favp', []), rec: store.get('rec2', []), lug: store.get('lug', []), lf: '', lk: {}, lto: {}, ldt: {}, ty: '', pickFor: '', when: null, via: '', far: false, nome: store.get('nome', null) };
+const S = { view: 'home', me: store.get('me', null), dest: store.get('dest', null), q: '', aviso: store.get('aviso', 'txt'), vib: store.get('vib', true), fav: store.get('fav', []), favp: store.get('favp', []), rec: store.get('rec2', []), lug: store.get('lug', []), lf: '', lk: {}, lto: {}, ldt: {}, ty: '', pickFor: '', when: null, via: '', far: false, nome: store.get('nome', null), des: store.get('des', null) }; // des: o desenho que a pessoa escolheu para ela, 'h' ou 'm'
 // página do link ao vivo. O endereço que vai na mensagem vem de link.json: dá para trocar sem instalar o app de novo
 const HOME = 'https://linhacerta.pages.dev/';
 const { fm, mn } = D;
@@ -2563,7 +2606,8 @@ function drawMe(ll, hd, anda) {
   if (!meM) meM = L.marker(p, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, zIndexOffset: 800, keyboard: false }).addTo(map); else meM.setLatLng(p);
   const e = meM.getElement() && meM.getElement().firstChild;
   if (!e) return; e.classList.toggle('go', hd != null); if (hd != null) e.style.setProperty('--h', Math.round(hd) + 'deg');
-  if (anda == null) { if (e.nextSibling) e.nextSibling.remove(); } else { if (!e.nextSibling) e.insertAdjacentHTML('afterend', window.LCPE.html()); window.LCPE.poe(e.nextSibling, { hd, anda }); }
+  if (e.nextSibling && (anda == null || PE.de(e.nextSibling) !== PE.qual(S.des))) e.nextSibling.remove();
+  if (anda != null) { if (!e.nextSibling) e.insertAdjacentHTML('afterend', PE.html(S.des)); PE.poe(e.nextSibling, { hd, anda }); }
 }
 let dots = null; // pontos da linha aberta: { p, my }
 function clearMap() { LY.route.clearLayers(); LY.dots.clearLayers(); LY.marks.clearLayers(); clearBuses(); dots = null; arruma(); }
@@ -3991,7 +4035,7 @@ function finish(st) {
   shareEnd(st); NAV = null; saveNav(); keepAwake(false); tripNote(null); if (!tell) toast(ok ? 'Você chegou.' : 'Viagem cancelada.');
   if (P && !sim) { S.me = { lat: P.lat, lon: P.lon, label: hoodAt(P.lat, P.lon).replace('Perto de ', ''), src: 'gps', acc: P.acc, at: Date.now() }; store.set('me', S.me); S.lk = {}; PL = PLL = null; }
   if (ok) { history.replaceState(null, '', '#'); HS.length = 0; }
-  endUI();
+  endUI(); procura();
   // a página do link só avisa quem está com ela aberta: um toque manda "cheguei" para quem não está
   if (tell) { tripNote('Você chegou', 'Toque para avisar quem está acompanhando.', true); modal('Você chegou', `<p class="pd">Quem está com o link aberto já viu. Para avisar também quem fechou a página, mande uma mensagem.</p><div class="bs" style="flex-direction:column"><button class="btn p" type="button" data-act="shCame" data-t="${esc(tell)}">${ic('share')}Mandar “cheguei”</button><button class="btn" type="button" data-act="close">Agora não</button></div>`); }
 }
@@ -4131,14 +4175,18 @@ async function viewerUp() {
     const b = (await r.json()).base; if (baseOk(b)) store.set('base', b); vUp = Date.now(); return true;
   } catch (e) { return null; }
 }
+// como a pessoa aparece no mapa, aqui e no link. As duas ficam na mesma rua, e a escolhida é a que anda. O app não tenta adivinhar pelo nome: muitos servem para os dois
+const quemHTML = () => `<div class="quem" role="radiogroup" aria-label="Seu desenho no mapa">${[['h', 'Homem'], ['m', 'Mulher']].map(([v, t]) => `<label><input type="radio" name="des" value="${v}"${v === PE.qual(S.des) ? ' checked' : ''}>${PE.html(v)}<span>${t}</span></label>`).join('')}</div>`;
+const quemAnda = () => dlg.querySelectorAll('.quem input').forEach(i => PE.poe(i.parentNode.querySelector('.pes'), { hd: 90, anda: i.checked }));
+const nomeCampo = id => `<div class="pd" style="padding-top:0"><input class="fld" id="${id}" maxlength="24" placeholder="Seu nome" aria-label="Seu nome" autocomplete="given-name" value="${esc(S.nome || '')}"></div>`;
 function shareStart() {
-  if (S.nome != null) {
+  if (S.nome != null && S.des) {
     // sem um lugar, o link acabaria no ponto de descer: pergunta uma vez, e dá para não dizer
     const j = ultBus(); if (j < 0 || temLugar() || NAV.fp || NAV.perg) { shareGo(); return; }
     NAV.perg = 1; rumo(shareGo, `<div class="bs pe"><button class="btn" type="button" data-act="shSo">${semB(NAV.I[j]) ? 'Compartilhar sem dizer para onde' : 'Compartilhar só até o ponto'}</button></div>`); return;
   }
-  modal('Compartilhar a viagem', `<p class="pd">Como você quer aparecer para quem abrir o link?</p><div class="pd" style="padding-top:0"><input class="fld" id="snm" maxlength="24" placeholder="Seu nome" aria-label="Seu nome" autocomplete="given-name"></div><div class="bs"><button class="btn p" type="button" data-act="shName">${ic('share')}Criar o link</button></div>`);
-  setTimeout(() => { const f = $('#snm'); if (f) f.focus(); }, 60);
+  modal('Compartilhar a viagem', `<p class="pd">Como você quer aparecer para quem abrir o link?</p>${nomeCampo('snm')}${quemHTML()}<div class="bs pe"><button class="btn p" type="button" data-act="shName">${ic('share')}Criar o link</button></div>`); quemAnda();
+  if (S.nome == null) setTimeout(() => { const f = $('#snm'); if (f) f.focus(); }, 60); // quem já disse o nome só escolhe o desenho: o teclado não precisa abrir
 }
 async function shareGo() {
   if (!SITE && (await viewerUp()) === false) {
@@ -4171,7 +4219,7 @@ function shareSend() {
 function snapShare() {
   const now = Date.now(), g = NAV.I[NAV.i], P = pos(), m = g.k === 'w' ? g.r.m : C.geom(g.p), rd = NAV.phase === 'ride', A = g.k === 'b' && C.stop(g.p.st[g.a]), b = NAV.bus, q = NAV.din ? ['dentro', NAV.din.t] : E.situacao(NAV, now) || (talvez(now) ? ['saida', b.at - 6e5] : null), min = v => v == null ? null : Math.floor(v / 6e4);
   const ll = NAV.fp ? NAV.fl : NAV.phase === 'wait' ? noTerminal() || (P ? [P.lat, P.lon] : [A.lat, A.lon]) : P && NAV.d > (rd ? 120 : 35) ? [P.lat, P.lon] : G.pointAt(m, NAV.s);
-  return { v: 2, t: now, st: rd && NAV.fired.a0 ? 'off' : NAV.phase, nm: S.nome || '', la: fix6(ll[0]), lo: fix6(ll[1]), hd: Math.round(G.headingAt(m, NAV.s)), eta: NAV.eta ? Math.round(NAV.eta) : null, e0: min(NAV.eta0), i: NAV.i, left: rd && !semB(g) ? E.faltam(g, NAV.s)[0] : null, m: g.k === 'w' ? Math.round(Math.max(0, m.len - NAV.s)) : null, sim: NAV.sim ? 1 : 0, gps: P ? 1 : 0,
+  return { v: 2, t: now, st: rd && NAV.fired.a0 ? 'off' : NAV.phase, nm: S.nome || '', ds: PE.qual(S.des) === 'm' ? 'm' : undefined, la: fix6(ll[0]), lo: fix6(ll[1]), hd: Math.round(G.headingAt(m, NAV.s)), eta: NAV.eta ? Math.round(NAV.eta) : null, e0: min(NAV.eta0), i: NAV.i, left: rd && !semB(g) ? E.faltam(g, NAV.s)[0] : null, m: g.k === 'w' ? Math.round(Math.max(0, m.len - NAV.s)) : null, sim: NAV.sim ? 1 : 0, gps: P ? 1 : 0,
     H: diario(), P: NAV.I.slice(NAV.i).map((_, k) => (NAV.prev[NAV.i + k] || [null, null]).map(min)),
     B: rd ? (q && q[0] === 'saindo' && NAV.sai > now ? [min(NAV.sai), 1] : null) : b && b.at && b.i <= NAV.i + 1 ? [min(b.at), b.live ? 1 : 0] : null, q: q ? [q[0], Math.round(q[1] / 1000)] : null };
 }
@@ -4390,13 +4438,13 @@ const TEMA = { '': 'Igual ao do celular', light: 'Claro', dark: 'Escuro' };
 function menu() {
   const m = (act, i, a, b) => `<button class="row" type="button" data-act="${act}">${ic(i)}<span class="t"><span class="nm">${a}</span>${b ? `<span class="s">${b}</span>` : ''}</span></button>`, ver = versao();
   dlg.className = 'gav';
-  dlg.innerHTML = `<div class="mrc"><i>${ic('logo')}</i>${NOME}</div>${UP[0] === 'pronta' ? m('upNow', 'down', 'Atualização pronta', 'Toque para usar agora') : UP[0] === 'espera' ? m('upGet', 'down', `Atualização de ${esc(UP[1])} MB`, 'Baixa sozinha no Wi-Fi. Toque para baixar agora') : ''}${m('favs', 'star', 'Favoritas', 'Linhas, pontos e lugares guardados')}${m('avisoM', 'sino', 'Aviso de descer', S.aviso === 'voz' ? 'Escrito e com voz' : 'Escrito')}${m('temaM', 'gear', 'Cores do app', TEMA[store.get('tema', '') || ''])}${m('nomeM', 'share', 'Seu nome no link', S.nome ? esc(S.nome) : 'Sem nome')}${SN && NATIVE && NATIVE.sinais && !NAV ? m('testeM', 'bus', 'Teste no terminal', 'Entrar com o ônibus parado') : ''}${LIVE ? m('confM', 'clock', 'Conferindo a RMTC', (n => n ? `${n} ônibus ${n > 1 ? 'conferidos' : 'conferido'}` : 'Quanto ela erra')(Object.values(CNF).reduce((s, v) => s + v.length, 0))) : ''}<hr>${ver ? m('upLook', 'down', 'Procurar atualização', `Versão ${esc(ver)}${esH ? `, última procura às ${clk(esH)}` : ''}`) : SITE && ANDROID ? m('getApp', 'down', 'Baixar o app para Android') : canInstall() ? m('telaIni', 'down', 'Deixar na tela inicial') : ''}${m('indica', 'out', 'Mandar o app para alguém')}${m('sobre', 'info', 'Sobre o app e os dados')}`;
+  dlg.innerHTML = `<div class="mrc"><i>${ic('logo')}</i>${NOME}</div>${UP[0] === 'pronta' ? m('upNow', 'down', 'Atualização pronta', 'Toque para usar agora') : UP[0] === 'espera' ? m('upGet', 'down', `Atualização de ${esc(UP[1])} MB`, 'Baixa sozinha no Wi-Fi. Toque para baixar agora') : ''}${m('favs', 'star', 'Favoritas', 'Linhas, pontos e lugares guardados')}${m('avisoM', 'sino', 'Aviso de descer', S.aviso === 'voz' ? 'Escrito e com voz' : 'Escrito')}${m('temaM', 'gear', 'Cores do app', TEMA[store.get('tema', '') || ''])}${m('nomeM', 'share', 'Seu nome e desenho', S.nome ? esc(S.nome) : 'Sem nome')}${SN && NATIVE && NATIVE.sinais && !NAV ? m('testeM', 'bus', 'Teste no terminal', 'Entrar com o ônibus parado') : ''}${LIVE ? m('confM', 'clock', 'Conferindo a RMTC', (n => n ? `${n} ônibus ${n > 1 ? 'conferidos' : 'conferido'}` : 'Quanto ela erra')(Object.values(CNF).reduce((s, v) => s + v.length, 0))) : ''}<hr>${ver ? m('upLook', 'down', 'Procurar atualização', `Versão ${esc(ver)}${esH ? `, última procura às ${clk(esH)}` : ''}`) : SITE && ANDROID ? m('getApp', 'down', 'Baixar o app para Android') : canInstall() ? m('telaIni', 'down', 'Deixar na tela inicial') : ''}${m('indica', 'out', 'Mandar o app para alguém')}${m('sobre', 'info', 'Sobre o app e os dados')}`;
   if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 const opcao = (n, v, c, t) => `<label class="opt"><span>${t}</span><input type="radio" name="${n}" value="${v}"${c ? ' checked' : ''}></label>`;
 const avisoM = () => modal('Aviso de descer', `${opcao('av', 'txt', S.aviso === 'txt', 'Só escrito')}${opcao('av', 'voz', S.aviso === 'voz', 'Escrito e com voz')}${CANVIB ? `<label class="opt"><span>Vibrar dois pontos antes e na hora de descer</span><input type="checkbox" id="cv"${S.vib ? ' checked' : ''}></label>` : ''}<div class="bs" style="padding-top:14px"><button class="btn" type="button" data-act="test">Testar o aviso</button></div>`);
 const temaM = () => { const t = store.get('tema', '') || ''; modal('Cores do app', Object.keys(TEMA).map(k => opcao('tema', k, k === t, TEMA[k])).join('') + '<p class="pd sm mut">O mapa muda junto: colorido no claro, noturno no escuro.</p>'); };
-const nomeM = () => modal('Seu nome no link', `<p class="pd sm mut" style="padding-top:0">É o nome que aparece para quem acompanha a sua viagem.</p><div class="pd" style="padding-top:0;padding-bottom:20px"><input class="fld" id="cn" maxlength="24" placeholder="Seu nome" aria-label="Seu nome no link" value="${esc(S.nome || '')}"></div>`);
+const nomeM = () => { modal('Seu nome e desenho', `<p class="pd sm mut" style="padding-top:0">É assim que você aparece para quem acompanha a sua viagem pelo link.</p>${nomeCampo('cn')}${quemHTML()}`); quemAnda(); };
 const testeM = () => modal('Teste no terminal', `<p class="pd sm" style="padding-top:0">Enquanto você espera em um terminal, o app compara a força dos sinais em volta (satélites, antenas e Wi-Fi) para tentar perceber quando você entra. Ele só mede a força, não se conecta a nada, e isso não sai do celular.${feitoTxt()}</p><div class="bs"><button class="btn p" type="button" data-act="medir">Fazer o teste</button></div>`);
 const sobreM = () => modal('Sobre', `<p class="pd sm" style="padding-top:0">${C.N.L.length} linhas e ${C.N.S.n.toLocaleString('pt-BR')} pontos do site da RMTC, baixados em ${C.N.v.split('-').reverse().join('/')}. A previsão ao vivo vem da página de cada ponto no site da RMTC, e a posição do ônibus no mapa é calculada por essa previsão. Mapa do OpenStreetMap. Setores, ruas e estabelecimentos do IBGE (Censo 2022), da Overture Maps (dezembro de 2026) e do OpenStreetMap. Plataformas dos terminais desenhadas sobre imagens da Esri e o OpenStreetMap.</p><p class="pd sm">A RMTC não informa placa, motorista, ar-condicionado nem se o ônibus é elétrico. O Linha ✓ não é um serviço da RMTC.</p>${LIVE ? '<div class="bs"><button class="btn" type="button" data-act="diag">Testar a conexão com a RMTC</button></div><div id="dg"></div>' : '<p class="pd sm mut">Aqui dentro do Claude o app não acessa a internet: a previsão ao vivo e o GPS funcionam no app do celular.</p>'}`);
 const TEMAS = () => { const t = store.get('tema', ''); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
@@ -4410,26 +4458,45 @@ async function diag() { const e = $('#dg'); if (!e) return; e.innerHTML = '<p cl
 // entra no app, sem espera nenhuma entre uma procura e outra.
 // E só responde depois de baixar todas as telas novas. Em internet ruim a pessoa fecha o app antes disso, então o app novo para instalar quem descobre é a
 // própria tela, lendo o começo da lista do site (espia). A tela confere a assinatura da lista, como a parte nativa (RT.lista)
-let UP = ['', '', ''], upAsk = 0, esT = 0, esH = 0, montado = false; // upAsk: a pessoa pediu (1 procurar, 2 baixar já). esH: hora em que o site respondeu desta vez, que o menu mostra. montado: o mapa já foi lido e a viagem que estava aberta voltou
+let UP = ['', '', ''], upAsk = 0, upNao = 0, caiu = false, esT = 0, esH = 0, esN = 0, montado = false; // upAsk: a pessoa pediu (1 procurar, 2 baixar já). upNao: quantas vezes seguidas o download falhou, e caiu: se foi agora. esH: hora em que o site respondeu desta vez, que o menu mostra. esN: a novidade mais nova na lista dele. montado: o mapa já foi lido e a viagem que estava aberta voltou
 const versao = () => NATIVE && NATIVE.version ? NATIVE.version().split(' ')[0] : '';
-const procura = (n = 0) => { if (!NATIVE) return; if (!NAV) NATIVE.update(false); espia(n); }; // na viagem só lê a lista: baixar telas novas fica para depois dela
+const procura = (n = 0) => { if (!NATIVE) return; if (UP[0] === 'igual') UP[0] = ''; if (!n) upNao = 0; caiu = false; if (!NAV) NATIVE.update(false); faixa(); espia(n); }; // na viagem só lê a lista: baixar telas novas fica para depois dela (finish)
+// há telas novas e a internet caiu no meio: tenta de novo sozinho, cada vez mais espaçado. O que já chegou fica guardado. Chamada quando se sabe das duas coisas, em qualquer ordem
+const retoma = () => { if (caiu && esH && esN > NV.MEU && !NAV && !document.hidden) { clearTimeout(esT); esT = setTimeout(procura, Math.min(6e4, 1e4 * Math.pow(1.6, upNao - 1)), 1); } };
 const valor = v => v.split('.').reduce((s, n, i) => s + n / 1e3 ** i, 0); // para comparar versões: a 1.10 vem depois da 1.9
 // n: quantas vezes seguidas já falhou. Sem internet na hora de entrar, tenta de novo enquanto o app estiver na tela; até lá vale o que já se sabia
 async function espia(n = 0) {
   clearTimeout(esT); if (!n) esH = 0;
   let t; try { t = await RT.lista(HOME + 'atualiza.txt'); } catch (e) { clearTimeout(esT); if (!document.hidden) esT = setTimeout(procura, Math.min(6e4, 4000 * Math.pow(1.6, n)), n + 1); return; }
   const m = /^apk \d+ (\d+(?:\.\d+)*)$/m.exec(t); if (!m) return;
-  esH = Date.now();
+  esH = Date.now(); esN = +(/^novo (\d+)$/m.exec(t) || [])[1] || 0;
   if (valor(m[1]) > valor(versao())) { UP[2] = m[1]; store.set('apk', [m[1], versao()]); novaVersao(); }
+  retoma(); faixa();
 }
 window.lcUpd = t => {
   const r = String(t).split('|'), [st, mb, apk] = r;
   if (st === 'baixando') return; // já tem uma procura andando, e a resposta dela vem
   if (st === 'espera' && upAsk > 1) return NATIVE.update(true); // essa procura começou antes de a pessoa pedir para baixar já
-  if (st !== 'erro') { UP = r; store.set('apk', apk ? [apk, versao()] : null); } // sem resposta do site vale o que já se sabia
+  caiu = st === 'erro'; if (!caiu) { UP = r; upNao = 0; store.set('apk', apk ? [apk, versao()] : null); } // sem resposta do site vale o que já se sabia
+  else { upNao++; retoma(); }
   if (upAsk) { upAsk = 0; toast(st === 'pronta' ? 'Atualização pronta.' : apk ? `Saiu a versão ${apk} do app.` : { igual: 'Você já tem a versão mais nova.', espera: `A atualização tem ${mb} MB e espera o Wi-Fi.`, cheio: 'Falta espaço no celular para baixar a atualização.' }[st] || 'Não consegui procurar agora. Confira a internet.'); }
-  novaVersao();
+  novaVersao(); faixa();
 };
+// Telas novas, e o que mudou nelas: uma faixa na tela inicial (o texto vem de novidades.js). Antes disto elas chegavam caladas, e só o menu contava.
+// lc2.novo: [a última novidade que a pessoa já viu, em quantas aberturas a faixa contou as seguintes]. Quem acabou de instalar já começa em dia
+const jaUsou = () => { try { return Object.keys(localStorage).some(k => k.startsWith('lc2.')); } catch (e) { return false; } };
+let [visto, vezes] = !NATIVE ? [0, 0] : store.get('novo', null) || [jaUsou() ? 0 : NV.MEU, 0];
+const viu = (n, k) => { [visto, vezes] = [n, k]; store.set('novo', [n, k]); };
+if (NATIVE) viu(visto, vezes);
+function faixa() {
+  if (!NATIVE) return;
+  const e = $('#upd'), r = NV.recado({ st: UP[0], mb: UP[1], apk: UP[2], site: esN, falhou: caiu, baixando: upAsk > 1, visto }), h = !r ? '' : `<span class="t"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></span>${r.b ? `<button type="button" data-act="${r.act}">${r.b}</button>` : ''}`;
+  if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; e.hidden = !h; }
+}
+function mudou() {
+  modal('O que mudou', `<ul class="mud">${NV.desde(visto).map(t => `<li>${ic('check')}<span>${esc(t)}</span></li>`).join('')}</ul><div class="bs"><button class="btn p" type="button" data-act="close">Entendi</button></div>`);
+  viu(NV.MEU, 0); faixa();
+}
 // Saiu app novo para instalar: um cartão trava as telas até a pessoa atualizar ou pedir para lembrar depois (volta no dia seguinte).
 // Nunca no meio de uma viagem ou de uma busca, nem sem internet. As telas não passam por aqui: elas se atualizam sozinhas
 const livre = () => montado && !NAV && !$('#ab') && !dlg.open && !document.hidden && !document.body.classList.contains('busca') && !S.pickFor && navigator.onLine !== false;
@@ -4442,8 +4509,12 @@ function novaVersao() {
 }
 dlg.addEventListener('cancel', e => { if (dlg.classList.contains('nova')) e.preventDefault(); });
 // o aviso que ficou sem resposta volta na abertura seguinte, antes mesmo de procurar. Depois de instalar, a versão muda e ele não vale mais
-const upVolta = () => { const a = store.get('apk', null); montado = true; if (a && a[1] === versao()) UP[2] = a[0]; novaVersao(); };
-const upLook = free => { upAsk = free ? 2 : 1; if (!free) store.set('nova', null); if (dlg.open) dlg.close(); toast(free ? 'Baixando a atualização…' : 'Procurando atualização…'); NATIVE.update(!!free); if (!free) espia(); };
+const upVolta = () => {
+  const a = store.get('apk', null); montado = true; if (a && a[1] === versao()) UP[2] = a[0]; novaVersao();
+  if (NATIVE && !NAV && visto < NV.MEU) viu(vezes < 3 ? visto : NV.MEU, vezes < 3 ? vezes + 1 : 0); // sem tocar, a faixa do que mudou desiste depois de três aberturas
+  faixa();
+};
+const upLook = free => { upAsk = free ? 2 : 1; caiu = false; if (!free) store.set('nova', null); if (dlg.open) dlg.close(); toast(free ? 'Baixando a atualização…' : 'Procurando atualização…'); NATIVE.update(!!free); if (!free) espia(); faixa(); };
 
 // ---------- site na tela do celular ----------
 let inst = null; // convite do navegador para instalar
@@ -4473,7 +4544,7 @@ const ACT = {
     const w = { k: 'w', to: C.stop(p.st[S.k]), r: S.my.r }, g = { k: 'b', p, a: S.k, b };
     guard(g, { go: () => startNav([w, g].concat(o ? { k: 'w', to: o, r: walk(B, o) } : []), o ? o.name : B ? B.name : '', o || (B && { lat: B.lat, lon: B.lon, name: B.name, ponto: 1 })), walk: () => startNav([w], w.to.name, { lat: w.to.lat, lon: w.to.lon, name: w.to.name }), other: () => { if (B) setDest({ lat: B.lat, lon: B.lon, name: 'Ponto ' + B.id, sub: B.name + ', ' + B.sub, term: '', label: '' }, ''); else goWhere(); } }); },
   planStop: () => { const s = C.stop(S.view === 'stop' ? S.i : S.L.p[S.d].st[S.k]); setDest({ lat: s.lat, lon: s.lon, name: 'Ponto ' + s.id, sub: s.name + ', ' + s.sub, term: '', label: '' }, S.view === 'line' ? S.L.n : ''); },
-  upNow: () => NATIVE.restart(), upGet: () => upLook(true), upLook: () => upLook(false), upApk: () => openUrl(HOME + 'baixar'), upDepois: () => { store.set('nova', { v: UP[2], ate: Date.now() + 20 * 36e5 }); dlg.close(); }, getApp: () => { location.href = '/baixar'; },
+  mudou, upNow: () => { toast('Abrindo a versão nova…'); NATIVE.restart(); }, upGet: () => upLook(true), upLook: () => upLook(false), upApk: () => openUrl(HOME + 'baixar'), upDepois: () => { store.set('nova', { v: UP[2], ate: Date.now() + 20 * 36e5 }); dlg.close(); }, getApp: () => { location.href = '/baixar'; },
   goWhere, when: whenModal, whenNow: () => setWhen(null), whenOk: () => { const v = $('#wt').value; if (v) { const ms = Date.parse(v + ':00-03:00'); setWhen(ms < Date.now() + 12e4 ? null : ms); } },
   start: () => {
     const D = CP.kind === 'dest' ? S.dest : null, x = CP.r.opts[S.o], g = busLegs(x)[0], at = CP.r.at, go1 = () => startNav(x.I.map(z => Object.assign({}, z)), D ? D.name : '', D && { lat: D.lat, lon: D.lon, name: D.name });
@@ -4492,7 +4563,7 @@ const ACT = {
   shNow: t => { dlg.close(); const g = NAV && NAV.I[NAV.i]; sendText(`Tô ${NAV && NAV.phase === 'ride' ? 'no ônibus ' + g.p.L.n : 'aqui'} agora: https://www.google.com/maps/search/?api=1&query=${t.dataset.p.replace(',', '%2C')}`); },
   confM, confCopia: () => navigator.clipboard.writeText('Linha ✓ conferindo a RMTC ' + JSON.stringify(CNF)).then(() => toast('Números copiados.'), () => toast('O aparelho não deixou copiar.')), confZera: () => { for (const k in CNF) delete CNF[k]; store.set('conf', null); confM(); },
   sendGo: () => { dlg.close(); navigator.share({ text: SEND }).catch(() => { /* fechou */ }); }, sendCopy: () => navigator.clipboard.writeText(SEND).then(() => { dlg.close(); toast('Mensagem copiada. Agora é só colar na conversa.'); }, () => toast('Não consegui copiar. Selecione o texto e copie.')),
-  shStart: shareStart, shSend: shareSend, shCame: t => { dlg.close(); tripNote(null); sendText(t.dataset.t); }, shStop: () => { shareEnd('ended'); toast('Parei de compartilhar.'); navPaint(); }, shName: () => { S.nome = $('#snm').value.trim(); store.set('nome', S.nome); dlg.close(); shareStart(); },
+  shStart: shareStart, shSend: shareSend, shCame: t => { dlg.close(); tripNote(null); sendText(t.dataset.t); }, shStop: () => { shareEnd('ended'); toast('Parei de compartilhar.'); navPaint(); }, shName: () => { S.nome = $('#snm').value.trim(); store.set('nome', S.nome); S.des = PE.qual((dlg.querySelector('.quem :checked') || {}).value); store.set('des', S.des); dlg.close(); shareStart(); },
   test: () => { buzz([300, 120, 300]); if (S.aviso === 'voz') speak('Este é o ponto onde você deve descer.'); toast('Este é o ponto onde você deve descer.'); }
 };
 // fecha a busca sem redesenhar a tela de trás
@@ -4512,7 +4583,7 @@ document.addEventListener('click', e => {
   else if (D.ty != null) { S.ty = D.ty; vLines(); }
   else if (D.av) { if (D.av === 'vib') { S.vib = !S.vib; store.set('vib', S.vib); } else { S.aviso = D.av; store.set('aviso', S.aviso); if (D.av === 'voz') speak('Aviso com voz ligado.'); } if (NAV) navPaint(); }
 });
-document.addEventListener('change', e => { if (e.target.name === 'tema') { store.set('tema', e.target.value || null); TEMAS(); } else if (e.target.name === 'av') { S.aviso = e.target.value; store.set('aviso', S.aviso); } else if (e.target.id === 'cv') { S.vib = e.target.checked; store.set('vib', S.vib); } else if (e.target.id === 'cn') { S.nome = e.target.value.trim(); store.set('nome', S.nome); } });
+document.addEventListener('change', e => { if (e.target.name === 'tema') { store.set('tema', e.target.value || null); TEMAS(); } else if (e.target.name === 'av') { S.aviso = e.target.value; store.set('aviso', S.aviso); } else if (e.target.id === 'cv') { S.vib = e.target.checked; store.set('vib', S.vib); } else if (e.target.id === 'cn') { S.nome = e.target.value.trim(); store.set('nome', S.nome); } else if (e.target.name === 'des') { S.des = e.target.value; store.set('des', S.des); quemAnda(); } });
 $('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => onQ(), 70); $('#cl').hidden = !$('#q').value; });
 $('#q').addEventListener('focus', () => { if (!SITE) loadEst(); if (!document.body.classList.contains('busca')) onQ(); });
 $('#top').addEventListener('submit', e => { e.preventDefault(); clearTimeout(qT); onQ(true); const b = $('#body button.row'); if (b && $('#q').value.trim()) b.click(); $('#q').blur(); });
